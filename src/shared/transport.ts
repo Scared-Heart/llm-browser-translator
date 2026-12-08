@@ -30,12 +30,14 @@ export interface LuminaTransport {
     text: string;
     targetLang?: TargetLanguageCode;
     style?: TranslationStyle;
+    pageContext?: string;
     bypassCache?: boolean;
   }): Promise<{ translation: string; fromCache?: boolean }>;
   translateBatch(params: {
     texts: string[];
     targetLang?: TargetLanguageCode;
     style?: TranslationStyle;
+    pageContext?: string;
     bypassCache?: boolean;
   }): Promise<{ translations: string[] }>;
   translateStream(
@@ -43,6 +45,7 @@ export interface LuminaTransport {
       text: string;
       targetLang?: TargetLanguageCode;
       style?: TranslationStyle;
+      pageContext?: string;
       bypassCache?: boolean;
     },
     callbacks: StreamCallbacks,
@@ -150,6 +153,7 @@ export function createChromeTransport(): LuminaTransport {
         text: params.text,
         targetLang: params.targetLang,
         style: params.style,
+        pageContext: params.pageContext,
         bypassCache: params.bypassCache,
       };
       port.postMessage(startMsg);

@@ -109,7 +109,7 @@ export function createPreviewTransport(options: {
       return structuredClone(next);
     },
 
-    async translateText({ text, targetLang, style, bypassCache }) {
+    async translateText({ text, targetLang, style, pageContext, bypassCache }) {
       const lang = targetLang ?? settings.targetLang;
       const st = style ?? settings.style;
       const key = makeKey(text, lang, st);
@@ -135,12 +135,13 @@ export function createPreviewTransport(options: {
         text,
         targetLang: lang,
         style: st,
+        pageContext,
       });
       if (res.translation) cache.set(key, res.translation);
       return { translation: res.translation, fromCache: false };
     },
 
-    async translateBatch({ texts, targetLang, style, bypassCache }) {
+    async translateBatch({ texts, targetLang, style, pageContext, bypassCache }) {
       const lang = targetLang ?? settings.targetLang;
       const st = style ?? settings.style;
 
@@ -183,6 +184,7 @@ export function createPreviewTransport(options: {
         const batchRes = await translateBatch(settings, missTexts, {
           targetLang: lang,
           style: st,
+          pageContext,
         });
         missIdx.forEach((origIdx, j) => {
           const tr = batchRes.translations[j] ?? '';
@@ -195,7 +197,7 @@ export function createPreviewTransport(options: {
     },
 
     translateStream(
-      { text, targetLang, style, bypassCache },
+      { text, targetLang, style, pageContext, bypassCache },
       callbacks: StreamCallbacks,
     ): StreamHandle {
       const lang = targetLang ?? settings.targetLang;
@@ -236,6 +238,7 @@ export function createPreviewTransport(options: {
         text,
         targetLang: lang,
         style: st,
+        pageContext,
         signal: controller.signal,
         onDelta: callbacks.onDelta,
       })
@@ -293,6 +296,8 @@ export function createPreviewTransport(options: {
           failed: 0,
           domain: 'demo.lumina.dev',
           excluded: false,
+          alwaysTranslate: false,
+          translationTheme: settings.translationTheme,
         } satisfies PageTranslationStatus;
       }
       return pageTranslator.toggle(displayMode);
@@ -308,6 +313,8 @@ export function createPreviewTransport(options: {
           failed: 0,
           domain: 'demo.lumina.dev',
           excluded: false,
+          alwaysTranslate: false,
+          translationTheme: settings.translationTheme,
         };
       }
       return pageTranslator.setDisplayMode(displayMode);
@@ -323,6 +330,8 @@ export function createPreviewTransport(options: {
           failed: 0,
           domain: 'demo.lumina.dev',
           excluded: false,
+          alwaysTranslate: false,
+          translationTheme: settings.translationTheme,
         };
       }
       return pageTranslator.getStatus();

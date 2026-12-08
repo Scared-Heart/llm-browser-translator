@@ -1,4 +1,4 @@
-import type { TargetLanguageCode } from '../shared/types';
+import type { TargetLanguageCode, TranslationScope } from '../shared/types';
 
 export interface TranslatableBlock {
   element: HTMLElement;
@@ -194,7 +194,12 @@ export function isElementHidden(el: Element): boolean {
 export function isElementExcluded(el: Element): boolean {
   if (SKIPPED_TAGS.has(el.tagName.toUpperCase())) return true;
   if (el.hasAttribute('data-lumina-owned')) return true;
-  if (el.id === 'lumina-selection-host' || el.id === 'lumina-status-host') {
+  if (
+    el.id === 'lumina-selection-host' ||
+    el.id === 'lumina-status-host' ||
+    el.id === 'lumina-floating-ball-host' ||
+    el.id === 'lumina-input-toast-host'
+  ) {
     return true;
   }
 
@@ -418,13 +423,39 @@ function compareDocumentOrder(a: Element, b: Element): number {
   return 0;
 }
 
+const MAIN_REGION_SELECTOR = 'main, [role="main"], article, [role="article"]';
+
 /**
- * Scans `root` for leaf translatable block elements (semantic blocks, curated SPA
- * selectors like X/Twitter/YouTube/Reddit, and generic SPA content divs) without
- * duplicating nested blocks or re-selecting already-translated `[data-lumina-block]`
- * elements.
+ * Resolves extraction root elements based on `scope`:
+ * - `'full'`: scans the entire `root`.
+ * - `'main'`: prioritizes primary content regions (`main`, `[role="main"]`,
+ *   `article`, `[role="article"]`) without duplicating nested regions, falling
+ *   back to `[root]` if none exist.
  */
-export function extractTranslatableBlocks(
+export function resolveExtractionRoot(
+  root: Element,
+  scope: TranslationScope,
+): Element[] {
+  if (scope === 'full') return [root];
+
+  if (root.matches(MAIN_REGION_SELECTOR)) {
+    return [root];
+  }
+
+  const matched = Array.from(root.querySelectorAll(MAIN_REGION_SELECTOR)).filter(
+    (el) => !hasExcludedAncestor(el, root),
+  );
+  if (matched.length === 0) return [root];
+
+  // Exclude regions nested inside another matched primary region
+  const topLevel = matched.filter(
+    (el) => !matched.some((other) => other !== el && other.contains(el)),
+  );
+
+  return topLevel.length > 0 ? topLevel : [root];
+}
+
+function extractBlocksFromSingleRoot(
   root: Element,
   targetLang: TargetLanguageCode,
 ): TranslatableBlock[] {
@@ -564,4 +595,121 @@ export function extractTranslatableBlocks(
   }
 
   return selected;
+}
+
+/**
+ * Scans `root` for leaf translatable block elements (semantic blocks, curated SPA
+ * selectors like X/Twitter/YouTube/Reddit, and generic SPA content divs) without
+ * duplicating nested blocks or re-selecting already-translated `[data-lumina-block]`
+ * elements.
+ */
+export function extractTranslatableBlocks(
+  root: Element,
+  targetLang: TargetLanguageCode,
+  scope: TranslationScope = 'full',
+): TranslatableBlock[] {
+  const roots = resolveExtractionRoot(root, scope);
+  if (roots.length === 1 && roots[0] === root) {
+    return extractBlocksFromSingleRoot(root, targetLang);
+  }
+
+  const seen = new Set<HTMLElement>();
+  const combined: TranslatableBlock[] = [];
+  for (const subRoot of roots) {
+    for (const block of extractBlocksFromSingleRoot(subRoot, targetLang)) {
+      if (!seen.has(block.element)) {
+        seen.add(block.element);
+        combined.push(block);
+      }
+    }
+  }
+
+  // Graceful fallback: if main regions had 0 translatable blocks (and no already-translated blocks), scan full root
+  if (
+    combined.length === 0 &&
+    scope === 'main' &&
+    !roots.some((r) => r.querySelector('[data-lumina-block="true"]') !== null)
+  ) {
+    return extractBlocksFromSingleRoot(root, targetLang);
+  }
+
+  combined.sort((a, b) => compareDocumentOrder(a.element, b.element));
+  return combined;
+}
+
+/**
+ * Resolves the nearest translatable block (or already-translated `[data-lumina-block]`
+ * for toggle-off) walking upward from a hovered `target` element bounded by `root`.
+ */
+export function findNearestTranslatableBlock(
+  target: Element | null,
+  root: Element,
+  targetLang: TargetLanguageCode,
+): TranslatableBlock | null {
+  if (!target || !root.contains(target)) return null;
+
+  // Allow toggling off an already-translated block even when hovering over its <lumina-translation>
+  const existingBlock = target.closest<HTMLElement>('[data-lumina-block="true"]');
+  if (existingBlock && root.contains(existingBlock)) {
+    return {
+      element: existingBlock,
+      text: extractBlockText(existingBlock),
+    };
+  }
+
+  if (hasExcludedAncestor(target, root)) return null;
+
+  let current: Element | null = target;
+  while (current) {
+    if (current instanceof HTMLElement) {
+      const tag = current.tagName.toUpperCase();
+      const isCurated = current.matches(CURATED_SPA_SELECTOR);
+      const isSemantic = BLOCK_TAGS.has(tag);
+
+      if (isCurated || isSemantic) {
+        if (
+          !hasExcludedAncestor(current, root) &&
+          current.querySelector('[data-lumina-block="true"]') === null
+        ) {
+          const text = extractBlockText(current);
+          if (text && isTranslatableText(text, targetLang)) {
+            return { element: current, text };
+          }
+        }
+      } else if (tag === 'DIV' && current !== root) {
+        if (
+          !hasExcludedAncestor(current, root) &&
+          !isInsideChromeOrInteractive(current, root) &&
+          current.querySelector('[data-lumina-block="true"]') === null &&
+          current.querySelector(BLOCK_SELECTOR) === null &&
+          current.querySelector(CURATED_SPA_SELECTOR) === null
+        ) {
+          let hasTextBearingChildDiv = false;
+          for (const childDiv of Array.from(current.querySelectorAll('div'))) {
+            if (
+              !hasExcludedAncestor(childDiv, current) &&
+              extractBlockText(childDiv).length > 0
+            ) {
+              hasTextBearingChildDiv = true;
+              break;
+            }
+          }
+          if (!hasTextBearingChildDiv) {
+            const text = extractBlockText(current);
+            if (
+              isLikelyGenuineGenericProse(text, current) &&
+              isTranslatableText(text, targetLang)
+            ) {
+              return { element: current, text };
+            }
+          }
+        }
+      }
+    }
+
+    if (current === root) break;
+    current = current.parentElement;
+  }
+
+  return null;
 }

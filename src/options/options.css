@@ -517,3 +517,82 @@ body {
 .lo-toast.error {
   background: #dc2626;
 }
+
+/* Theme Pills & Live Preview */
+.lo-theme-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lo-theme-pill {
+  border: 1.5px solid var(--lo-border);
+  background: var(--lo-surface-2);
+  color: var(--lo-text);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.14s ease;
+}
+
+.lo-theme-pill:hover {
+  border-color: rgba(99, 102, 241, 0.5);
+  color: var(--lo-accent);
+}
+
+.lo-theme-pill.active {
+  border-color: var(--lo-accent);
+  background: var(--lo-accent-soft);
+  color: var(--lo-accent);
+}
+
+.lo-theme-preview-box {
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--lo-border);
+  background: var(--lo-surface-2);
+  font-size: 14.5px;
+  line-height: 1.7;
+}
+
+.lo-theme-preview-orig {
+  margin: 0;
+  color: var(--lo-text);
+}
+
+.lo-theme-preview-hint {
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--lo-muted);
+}
+
+/* Toggle Switch Row */
+.lo-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--lo-border);
+  background: var(--lo-surface-2);
+  cursor: pointer;
+}
+
+.lo-switch-row input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--lo-accent);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.lo-switch-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+

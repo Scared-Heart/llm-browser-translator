@@ -1,7 +1,8 @@
-import { STYLE_LIST } from '../shared/prompts';
+import { STYLE_LIST, TRANSLATION_THEMES } from '../shared/prompts';
 import { getProviderPreset, TARGET_LANGUAGES } from '../shared/providers';
 import {
   createDefaultSettings,
+  isDomainAlwaysTranslated,
   isDomainBlocked,
   isProviderConfigured,
 } from '../shared/storage';
@@ -11,7 +12,9 @@ import type {
   ExtensionSettings,
   PageTranslationStatus,
   TargetLanguageCode,
+  TranslationScope,
   TranslationStyle,
+  TranslationTheme,
 } from '../shared/types';
 
 export interface PopupAppOptions {
@@ -42,6 +45,8 @@ export function mountPopupApp(
     failed: 0,
     domain: '',
     excluded: false,
+    alwaysTranslate: false,
+    translationTheme: 'left-border',
   };
   let activeStream: StreamHandle | null = null;
   let lastQuickResult = '';
@@ -89,6 +94,20 @@ export function mountPopupApp(
             <select class="lp-select" data-el="style"></select>
           </label>
         </div>
+
+        <div class="lp-grid-2">
+          <label class="lp-field">
+            <span class="lp-label">译文样式</span>
+            <select class="lp-select" data-el="theme"></select>
+          </label>
+          <label class="lp-field">
+            <span class="lp-label">翻译范围</span>
+            <select class="lp-select" data-el="scope">
+              <option value="main">智能主内容</option>
+              <option value="full">整页翻译</option>
+            </select>
+          </label>
+        </div>
       </section>
 
       <section class="lp-card">
@@ -115,10 +134,16 @@ export function mountPopupApp(
       </section>
 
       <footer class="lp-footer">
-        <label class="lp-domain-toggle" data-el="domain-toggle-wrap">
-          <input type="checkbox" data-el="domain-exclude-checkbox" />
-          <span data-el="domain-label">在此网站停用</span>
-        </label>
+        <div class="lp-domain-controls" data-el="domain-controls">
+          <label class="lp-domain-toggle" data-el="domain-always-wrap" title="打开该网站时自动翻译">
+            <input type="checkbox" data-el="domain-always-checkbox" />
+            <span>始终翻译</span>
+          </label>
+          <label class="lp-domain-toggle" data-el="domain-toggle-wrap" title="在此网站停用翻译">
+            <input type="checkbox" data-el="domain-exclude-checkbox" />
+            <span data-el="domain-label">停用</span>
+          </label>
+        </div>
         <span class="lp-status-pill" data-el="status-pill">
           <span class="lp-status-dot" data-el="status-dot"></span>
           <span data-el="status-text">就绪</span>
@@ -142,6 +167,8 @@ export function mountPopupApp(
   );
   const langSelect = q<HTMLSelectElement>('[data-el="target-lang"]');
   const styleSelect = q<HTMLSelectElement>('[data-el="style"]');
+  const themeSelect = q<HTMLSelectElement>('[data-el="theme"]');
+  const scopeSelect = q<HTMLSelectElement>('[data-el="scope"]');
   const quickInput = q<HTMLTextAreaElement>('[data-el="quick-input"]');
   const quickClear = q<HTMLButtonElement>('[data-el="quick-clear"]');
   const quickTranslateBtn = q<HTMLButtonElement>('[data-el="quick-translate"]');
@@ -149,7 +176,10 @@ export function mountPopupApp(
   const quickResultText = q<HTMLDivElement>('[data-el="quick-result-text"]');
   const quickResultMeta = q<HTMLSpanElement>('[data-el="quick-result-meta"]');
   const quickCopyBtn = q<HTMLButtonElement>('[data-el="quick-copy"]');
-  const domainToggleWrap = q<HTMLLabelElement>('[data-el="domain-toggle-wrap"]');
+  const domainControls = q<HTMLDivElement>('[data-el="domain-controls"]');
+  const domainAlwaysCheckbox = q<HTMLInputElement>(
+    '[data-el="domain-always-checkbox"]',
+  );
   const domainCheckbox = q<HTMLInputElement>('[data-el="domain-exclude-checkbox"]');
   const domainLabel = q<HTMLSpanElement>('[data-el="domain-label"]');
   const statusDot = q<HTMLSpanElement>('[data-el="status-dot"]');
@@ -167,6 +197,12 @@ export function mountPopupApp(
     opt.textContent = st.label;
     styleSelect.appendChild(opt);
   }
+  for (const theme of TRANSLATION_THEMES) {
+    const opt = document.createElement('option');
+    opt.value = theme.id;
+    opt.textContent = theme.label;
+    themeSelect.appendChild(opt);
+  }
 
   function renderUI(): void {
     const preset = getProviderPreset(settings.provider);
@@ -182,6 +218,8 @@ export function mountPopupApp(
 
     langSelect.value = settings.targetLang;
     styleSelect.value = settings.style;
+    themeSelect.value = settings.translationTheme;
+    scopeSelect.value = settings.translationScope;
 
     const activeMode: DisplayMode =
       pageStatus.state === 'idle' ? settings.displayMode : pageStatus.displayMode;
@@ -208,12 +246,17 @@ export function mountPopupApp(
     }
 
     if (pageStatus.domain) {
-      domainToggleWrap.style.visibility = 'visible';
+      domainControls.style.visibility = 'visible';
       const excluded = isDomainBlocked(pageStatus.domain, settings.domainBlocklist);
+      const always = isDomainAlwaysTranslated(
+        pageStatus.domain,
+        settings.alwaysTranslateDomains,
+      );
+      domainAlwaysCheckbox.checked = always;
       domainCheckbox.checked = excluded;
-      domainLabel.textContent = `在 ${pageStatus.domain} 停用`;
+      domainLabel.textContent = `停用 ${pageStatus.domain}`;
     } else {
-      domainToggleWrap.style.visibility = 'hidden';
+      domainControls.style.visibility = 'hidden';
     }
   }
 
@@ -281,17 +324,58 @@ export function mountPopupApp(
     renderUI();
   });
 
+  themeSelect.addEventListener('change', async () => {
+    const translationTheme = themeSelect.value as TranslationTheme;
+    settings = await transport.saveSettings({ translationTheme });
+    pageStatus.translationTheme = translationTheme;
+    renderUI();
+  });
+
+  scopeSelect.addEventListener('change', async () => {
+    const translationScope = scopeSelect.value as TranslationScope;
+    settings = await transport.saveSettings({ translationScope });
+    renderUI();
+  });
+
+  domainAlwaysCheckbox.addEventListener('change', async () => {
+    const domain = pageStatus.domain;
+    if (!domain) return;
+    const nextAlways = new Set(settings.alwaysTranslateDomains);
+    const nextBlock = new Set(settings.domainBlocklist);
+    if (domainAlwaysCheckbox.checked) {
+      nextAlways.add(domain);
+      nextBlock.delete(domain);
+    } else {
+      nextAlways.delete(domain);
+    }
+    settings = await transport.saveSettings({
+      alwaysTranslateDomains: Array.from(nextAlways),
+      domainBlocklist: Array.from(nextBlock),
+    });
+    if (domainAlwaysCheckbox.checked && pageStatus.state === 'idle') {
+      try {
+        pageStatus = await transport.togglePageTranslate(settings.displayMode);
+      } catch {
+        // Ignore non-injectable tabs
+      }
+    }
+    renderUI();
+  });
+
   domainCheckbox.addEventListener('change', async () => {
     const domain = pageStatus.domain;
     if (!domain) return;
     const nextList = new Set(settings.domainBlocklist);
+    const nextAlways = new Set(settings.alwaysTranslateDomains);
     if (domainCheckbox.checked) {
       nextList.add(domain);
+      nextAlways.delete(domain);
     } else {
       nextList.delete(domain);
     }
     settings = await transport.saveSettings({
       domainBlocklist: Array.from(nextList),
+      alwaysTranslateDomains: Array.from(nextAlways),
     });
     renderUI();
   });

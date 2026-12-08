@@ -52,6 +52,19 @@ const SAMPLE_TRANSLATIONS_ZH: Record<string, string> = {
     '即使向下滚动时间线，新加载的帖子也能自动完成翻译，体验非常流畅舒适。',
 };
 
+const SAMPLE_TRANSLATIONS_EN: Record<string, string> = {
+  '这个 React 零重排双语翻译太丝滑了，完全不破坏页面布局！':
+    'This zero-reparenting React bilingual translation is super smooth and never breaks the page layout!',
+  '你好，请问这个浏览器扩展支持本地 Ollama 模型吗？':
+    'Hello, does this browser extension support local Ollama models?',
+  '沉浸式双语对照阅读海外技术博客效率太高了！':
+    'Reading international tech blogs with immersive bilingual translation is so efficient!',
+  '今天天气真好，适合写代码。':
+    'The weather is great today—perfect for writing code.',
+  '感谢分享，这个思路非常有启发！':
+    'Thanks for sharing, this idea is really inspiring!',
+};
+
 function applyStyleNuance(text: string, style: TranslationStyle): string {
   if (style === 'academic') {
     return text.replace(/正悄然将/g, '正在系统性地将').replace(/出色的/g, '高质量的');
@@ -131,6 +144,18 @@ export function mockTranslateSync(params: {
     };
     const fallback = `【模拟译文 · ${styleTag[params.style]}】${trimmed}（当前为免 Key 模拟引擎；切换至「真实 LLM API 模式」并配置密钥即可调用真实大模型翻译）`;
     return applyGlossaryOverrides(trimmed, fallback, params.glossary);
+  }
+
+  if (params.targetLang === 'en') {
+    const exactEn = SAMPLE_TRANSLATIONS_EN[trimmed];
+    if (exactEn) {
+      return applyGlossaryOverrides(trimmed, exactEn, params.glossary);
+    }
+    return applyGlossaryOverrides(
+      trimmed,
+      `[Translated to English] ${trimmed}`,
+      params.glossary,
+    );
   }
 
   return `[Mock ${params.targetLang} · ${params.style}] ${trimmed}`;

@@ -49,4 +49,29 @@ describe('TranslationLRUCache', () => {
       buildCacheKey({ ...base, style: 'custom', customPrompt: 'Prompt B' }),
     );
   });
+
+  it('supports serialize() and hydrate() round-trip with TTL filtering and LRU bounds', () => {
+    const cacheA = new TranslationLRUCache(3);
+    cacheA.set('a', '甲');
+    cacheA.set('b', '乙');
+    cacheA.set('c', '丙');
+    // Touch 'a' so order is b, c, a
+    expect(cacheA.get('a')).toBe('甲');
+
+    const serialized = cacheA.serialize(2);
+    expect(serialized).toHaveLength(2);
+    expect(serialized.map(([k]) => k)).toEqual(['c', 'a']);
+
+    const cacheB = new TranslationLRUCache(5);
+    const now = Date.now();
+    const expiredEntry: [string, { translation: string; createdAt: number }] = [
+      'old',
+      { translation: '过期', createdAt: now - 10_000 },
+    ];
+    const loaded = cacheB.hydrate([...serialized, expiredEntry], 5_000, now);
+    expect(loaded).toBe(2);
+    expect(cacheB.get('c')).toBe('丙');
+    expect(cacheB.get('a')).toBe('甲');
+    expect(cacheB.get('old')).toBeUndefined();
+  });
 });

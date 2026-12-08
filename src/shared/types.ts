@@ -3,6 +3,9 @@ export type ProviderId =
   | 'deepseek'
   | 'anthropic'
   | 'gemini'
+  | 'siliconflow'
+  | 'openrouter'
+  | 'zhipu'
   | 'ollama'
   | 'custom';
 
@@ -18,6 +21,21 @@ export type TranslationStyle =
 export type DisplayMode = 'bilingual' | 'replace';
 
 export type SelectionTriggerMode = 'icon' | 'auto' | 'off';
+
+export type TranslationTheme =
+  | 'left-border'
+  | 'underline'
+  | 'weakened'
+  | 'highlight'
+  | 'paper'
+  | 'mask'
+  | 'minimal';
+
+export type HoverTranslateKey = 'Alt' | 'Control' | 'Shift' | 'off';
+
+export type InputTranslateMode = 'triple-space' | 'off';
+
+export type TranslationScope = 'main' | 'full';
 
 export type TargetLanguageCode =
   | 'zh-CN'
@@ -79,6 +97,15 @@ export interface ExtensionSettings {
   concurrency: number;
   batchSize: number;
   domainBlocklist: string[];
+  translationTheme: TranslationTheme;
+  showFloatingBall: boolean;
+  floatingBallY: number;
+  hoverTranslateKey: HoverTranslateKey;
+  inputTranslateMode: InputTranslateMode;
+  inputTargetLang: TargetLanguageCode;
+  translationScope: TranslationScope;
+  translatePageTitle: boolean;
+  alwaysTranslateDomains: string[];
 }
 
 export interface CacheKeyParams {
@@ -96,6 +123,8 @@ export interface CacheEntry {
   createdAt: number;
 }
 
+export type SerializedCacheEntry = [string, CacheEntry];
+
 export interface CacheStats {
   size: number;
   maxSize: number;
@@ -107,6 +136,7 @@ export interface TranslateRequestOptions {
   text: string;
   targetLang?: TargetLanguageCode;
   style?: TranslationStyle;
+  pageContext?: string;
   signal?: AbortSignal;
   onDelta?: (delta: string, fullText: string) => void;
 }
@@ -138,6 +168,8 @@ export interface PageTranslationStatus {
   failed: number;
   domain: string;
   excluded: boolean;
+  alwaysTranslate: boolean;
+  translationTheme: TranslationTheme;
 }
 
 /* ---------------- Runtime Message Protocol ---------------- */
@@ -149,6 +181,7 @@ export type RuntimeRequest =
         text: string;
         targetLang?: TargetLanguageCode;
         style?: TranslationStyle;
+        pageContext?: string;
         bypassCache?: boolean;
       };
     }
@@ -158,6 +191,7 @@ export type RuntimeRequest =
         texts: string[];
         targetLang?: TargetLanguageCode;
         style?: TranslationStyle;
+        pageContext?: string;
         bypassCache?: boolean;
       };
     }
@@ -208,6 +242,7 @@ export type StreamPortClientMessage =
       text: string;
       targetLang?: TargetLanguageCode;
       style?: TranslationStyle;
+      pageContext?: string;
       bypassCache?: boolean;
     }
   | {

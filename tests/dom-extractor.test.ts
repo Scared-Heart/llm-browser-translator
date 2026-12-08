@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   extractBlockText,
   extractTranslatableBlocks,
+  findNearestTranslatableBlock,
   hasExcludedAncestor,
   isAlreadyInTargetLanguage,
   isTranslatableText,
+  resolveExtractionRoot,
 } from '../src/content/dom-extractor';
 
 describe('isAlreadyInTargetLanguage & isTranslatableText', () => {
@@ -231,5 +233,92 @@ describe('extractTranslatableBlocks', () => {
     `;
     const el = document.getElementById('excluded-self')!;
     expect(hasExcludedAncestor(el, el)).toBe(true);
+  });
+
+  it('scopes extraction to primary content regions in main mode and falls back gracefully when main has no translatable blocks', () => {
+    document.body.innerHTML = `
+      <div id="page">
+        <header><p>Site header announcement banner.</p></header>
+        <aside><p>Related sidebar widget links.</p></aside>
+        <main>
+          <article>
+            <h1>Primary Article Headline</h1>
+            <p>Main article body paragraph that should be translated.</p>
+          </article>
+        </main>
+        <footer><p>Copyright footer legal notice.</p></footer>
+      </div>
+    `;
+
+    const page = document.getElementById('page')!;
+    const mainRoots = resolveExtractionRoot(page, 'main');
+    expect(mainRoots).toHaveLength(1);
+    expect(mainRoots[0].tagName).toBe('MAIN');
+
+    const mainBlocks = extractTranslatableBlocks(page, 'zh-CN', 'main');
+    expect(mainBlocks.map((b) => b.text)).toEqual([
+      'Primary Article Headline',
+      'Main article body paragraph that should be translated.',
+    ]);
+
+    const fullBlocks = extractTranslatableBlocks(page, 'zh-CN', 'full');
+    expect(fullBlocks.map((b) => b.text)).toEqual([
+      'Site header announcement banner.',
+      'Related sidebar widget links.',
+      'Primary Article Headline',
+      'Main article body paragraph that should be translated.',
+      'Copyright footer legal notice.',
+    ]);
+
+    // Fallback test: empty <main> with prose outside should fall back to full root
+    document.body.innerHTML = `
+      <div id="fallback-page">
+        <main></main>
+        <section><p>Fallback body paragraph outside empty main.</p></section>
+      </div>
+    `;
+    const fallbackBlocks = extractTranslatableBlocks(
+      document.getElementById('fallback-page')!,
+      'zh-CN',
+      'main',
+    );
+    expect(fallbackBlocks.map((b) => b.text)).toEqual([
+      'Fallback body paragraph outside empty main.',
+    ]);
+  });
+
+  it('resolves the nearest translatable block (and existing translated block for toggle-off) in findNearestTranslatableBlock', () => {
+    document.body.innerHTML = `
+      <main id="hover-root">
+        <p id="p1">Hovering inside <strong id="p1-strong">this paragraph</strong> should resolve to p1.</p>
+        <article data-testid="tweet">
+          <div id="t1" data-testid="tweetText" lang="en" dir="auto"><span id="t1-span">Single tweet hover translation test.</span></div>
+        </article>
+        <p id="p2" data-lumina-block="true">Already translated paragraph.<lumina-translation id="p2-tr" data-lumina-owned="true">已翻译段落。</lumina-translation></p>
+      </main>
+    `;
+
+    const root = document.getElementById('hover-root')!;
+    const hitP = findNearestTranslatableBlock(
+      document.getElementById('p1-strong'),
+      root,
+      'zh-CN',
+    );
+    expect(hitP?.element.id).toBe('p1');
+
+    const hitTweet = findNearestTranslatableBlock(
+      document.getElementById('t1-span'),
+      root,
+      'zh-CN',
+    );
+    expect(hitTweet?.element.id).toBe('t1');
+
+    // Hovering over <lumina-translation> resolves to parent [data-lumina-block] for toggle-off
+    const hitExisting = findNearestTranslatableBlock(
+      document.getElementById('p2-tr'),
+      root,
+      'zh-CN',
+    );
+    expect(hitExisting?.element.id).toBe('p2');
   });
 });

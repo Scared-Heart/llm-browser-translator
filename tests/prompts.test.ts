@@ -4,6 +4,7 @@ import {
   buildSinglePrompt,
   parseBatchResponse,
   parseGlossary,
+  TRANSLATION_THEMES,
 } from '../src/shared/prompts';
 
 describe('parseGlossary', () => {
@@ -98,5 +99,38 @@ describe('buildBatchPrompt & parseBatchResponse', () => {
       parseBatchResponse('<seg id="0">A</seg><seg id="0">B</seg>', 2),
     ).toBeNull();
     expect(parseBatchResponse('["only one"]', 2)).toBeNull();
+  });
+
+  it('injects concise pageContext into both single and batch system prompts and exposes 7 themes', () => {
+    const single = buildSinglePrompt({
+      text: 'Zero-copy buffers improve throughput.',
+      targetLang: 'zh-CN',
+      style: 'technical',
+      pageContext: 'Rust Systems Programming Guide (doc.rust-lang.org)',
+    });
+    expect(single.system).toContain(
+      'Page context (for terminology and tone disambiguation only; do not translate this line): Rust Systems Programming Guide (doc.rust-lang.org)',
+    );
+
+    const longCtx = 'A'.repeat(240);
+    const batch = buildBatchPrompt({
+      texts: ['One', 'Two'],
+      targetLang: 'zh-CN',
+      style: 'natural',
+      pageContext: longCtx,
+    });
+    expect(batch.system).toContain(
+      'Page context (for terminology and tone disambiguation only; do not translate this line):',
+    );
+    expect(batch.system).toContain('...');
+    expect(TRANSLATION_THEMES.map((t) => t.id)).toEqual([
+      'left-border',
+      'underline',
+      'weakened',
+      'highlight',
+      'paper',
+      'mask',
+      'minimal',
+    ]);
   });
 });

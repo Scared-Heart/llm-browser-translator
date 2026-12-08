@@ -1,6 +1,12 @@
-import { createDefaultSettings } from '../shared/storage';
+import {
+  createDefaultSettings,
+  isDomainAlwaysTranslated,
+  isDomainBlocked,
+} from '../shared/storage';
 import { createChromeTransport } from '../shared/transport';
 import type { ContentScriptMessage, ExtensionSettings } from '../shared/types';
+import { FloatingBall } from './floating-ball';
+import { InputTranslator } from './input-translator';
 import { PageTranslator } from './page-translator';
 import { SelectionPopup } from './selection-popup';
 
@@ -15,8 +21,19 @@ if (!window.__LUMINA_TRANSLATE_INITIALIZED__) {
 
   const transport = createChromeTransport();
   let currentSettings: ExtensionSettings = createDefaultSettings();
+  let floatingBall: FloatingBall | null = null;
 
   const pageTranslator = new PageTranslator({
+    transport,
+    getSettings: () => currentSettings,
+    showLegacyStatusPill: false,
+    onStatusChange: (status) => {
+      floatingBall?.updateStatus(status);
+    },
+  });
+
+  floatingBall = new FloatingBall({
+    pageTranslator,
     transport,
     getSettings: () => currentSettings,
   });
@@ -26,12 +43,29 @@ if (!window.__LUMINA_TRANSLATE_INITIALIZED__) {
     getSettings: () => currentSettings,
   });
 
-  // Load persisted settings immediately and track readiness so dynamically injected tabs
-  // always execute commands using the user's saved configuration.
+  // Input box triple-space translator
+  new InputTranslator({
+    transport,
+    getSettings: () => currentSettings,
+  });
+
+  // Load persisted settings immediately, sync UI, and trigger always-translate if matched
   const settingsReady = transport
     .getSettings()
     .then((settings) => {
       currentSettings = settings;
+      pageTranslator.applySettings(settings);
+      floatingBall?.updateSettings(settings);
+
+      const host = window.location.hostname;
+      if (
+        host &&
+        !isDomainBlocked(host, settings.domainBlocklist) &&
+        isDomainAlwaysTranslated(host, settings.alwaysTranslateDomains) &&
+        pageTranslator.getStatus().state === 'idle'
+      ) {
+        void pageTranslator.start();
+      }
       return settings;
     })
     .catch(() => currentSettings);
@@ -43,6 +77,8 @@ if (!window.__LUMINA_TRANSLATE_INITIALIZED__) {
       switch (message.type) {
         case 'SETTINGS_UPDATED': {
           currentSettings = message.payload;
+          pageTranslator.applySettings(currentSettings);
+          floatingBall?.updateSettings(currentSettings);
           sendResponse({ ok: true });
           return false;
         }

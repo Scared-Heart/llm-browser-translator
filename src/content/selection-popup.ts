@@ -160,6 +160,11 @@ const SELECTION_CSS = `
   color: #10b981;
 }
 
+.icon-btn.speaking {
+  color: #4f46e5;
+  background: rgba(99, 102, 241, 0.14);
+}
+
 .body {
   padding: 12px 14px 14px;
   max-height: 310px;
@@ -322,7 +327,19 @@ const SELECTION_CSS = `
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-type IconKind = 'prism' | 'copy' | 'check' | 'refresh' | 'close';
+type IconKind = 'prism' | 'copy' | 'check' | 'refresh' | 'close' | 'volume' | 'stop';
+
+const TTS_LANG_MAP: Record<TargetLanguageCode, string> = {
+  'zh-CN': 'zh-CN',
+  'zh-TW': 'zh-TW',
+  en: 'en-US',
+  ja: 'ja-JP',
+  ko: 'ko-KR',
+  fr: 'fr-FR',
+  de: 'de-DE',
+  es: 'es-ES',
+  ru: 'ru-RU',
+};
 
 function createSvgChild(
   doc: Document,
@@ -404,6 +421,34 @@ function createSvgIcon(doc: Document, kind: IconKind): SVGSVGElement {
         createSvgChild(doc, 'line', { x1: '6', y1: '6', x2: '18', y2: '18' }),
       );
       break;
+    case 'volume':
+      svg.appendChild(
+        createSvgChild(doc, 'polygon', {
+          points: '11 5 6 9 2 9 2 15 6 15 11 19 11 5',
+        }),
+      );
+      svg.appendChild(
+        createSvgChild(doc, 'path', {
+          d: 'M15.54 8.46a5 5 0 0 1 0 7.07',
+        }),
+      );
+      svg.appendChild(
+        createSvgChild(doc, 'path', {
+          d: 'M19.07 4.93a10 10 0 0 1 0 14.14',
+        }),
+      );
+      break;
+    case 'stop':
+      svg.appendChild(
+        createSvgChild(doc, 'rect', {
+          x: '6',
+          y: '6',
+          width: '12',
+          height: '12',
+          rx: '2',
+        }),
+      );
+      break;
   }
 
   return svg;
@@ -434,6 +479,8 @@ export class SelectionPopup {
   private showOriginal = false;
   private currentTranslation = '';
   private mode: 'hidden' | 'trigger' | 'card' = 'hidden';
+  private isSpeaking = false;
+  private activeTtsBtn: HTMLButtonElement | null = null;
 
   constructor(options: SelectionPopupOptions) {
     this.options = options;
@@ -443,6 +490,29 @@ export class SelectionPopup {
 
   private getDomain(): string {
     return this.options.domain ?? window.location.hostname;
+  }
+
+  private getPageContext(): string {
+    const title = (document.title ?? '').trim();
+    const domain = this.getDomain().trim();
+    if (title && domain) return `${title} (${domain})`;
+    return title || domain;
+  }
+
+  private stopSpeech(): void {
+    this.isSpeaking = false;
+    if (this.activeTtsBtn) {
+      this.activeTtsBtn.classList.remove('speaking');
+      setIcon(this.activeTtsBtn, 'volume');
+      this.activeTtsBtn.title = '朗读 (TTS)';
+    }
+    try {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    } catch {
+      // Ignore environments without speechSynthesis
+    }
   }
 
   private isExcludedDomain(): boolean {
@@ -537,6 +607,7 @@ export class SelectionPopup {
   }
 
   destroy(): void {
+    this.stopSpeech();
     this.abortStream();
     document.removeEventListener('mouseup', this.handleMouseUp, true);
     document.removeEventListener('keyup', this.handleKeyUp, true);
@@ -688,9 +759,11 @@ export class SelectionPopup {
 
   private openCardAndTranslate(bypassCache: boolean): void {
     if (!this.selectedText || !this.anchorRect) return;
+    this.stopSpeech();
     this.abortStream();
     this.mode = 'card';
     this.currentTranslation = '';
+    this.activeTtsBtn = null;
 
     const settings = this.options.getSettings();
     if (!bypassCache) {
@@ -743,6 +816,51 @@ export class SelectionPopup {
     const actions = document.createElement('div');
     actions.className = 'actions';
 
+    const ttsBtn = document.createElement('button');
+    ttsBtn.type = 'button';
+    ttsBtn.className = 'icon-btn';
+    ttsBtn.dataset.action = 'tts';
+    ttsBtn.title = '朗读 (TTS)';
+    ttsBtn.setAttribute('aria-label', '朗读');
+    setIcon(ttsBtn, 'volume');
+    this.activeTtsBtn = ttsBtn;
+
+    ttsBtn.addEventListener('click', () => {
+      if (this.isSpeaking) {
+        this.stopSpeech();
+        return;
+      }
+      const textToSpeak = (this.currentTranslation || this.selectedText).trim();
+      if (!textToSpeak) return;
+      if (
+        typeof window === 'undefined' ||
+        !('speechSynthesis' in window) ||
+        typeof SpeechSynthesisUtterance === 'undefined'
+      ) {
+        return;
+      }
+      try {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(textToSpeak);
+        if (this.currentTranslation) {
+          utterance.lang = TTS_LANG_MAP[this.currentTargetLang] ?? 'zh-CN';
+        }
+        this.isSpeaking = true;
+        ttsBtn.classList.add('speaking');
+        setIcon(ttsBtn, 'stop');
+        ttsBtn.title = '停止朗读';
+        utterance.onend = () => {
+          this.stopSpeech();
+        };
+        utterance.onerror = () => {
+          this.stopSpeech();
+        };
+        window.speechSynthesis.speak(utterance);
+      } catch {
+        this.stopSpeech();
+      }
+    });
+
     const copyBtn = document.createElement('button');
     copyBtn.type = 'button';
     copyBtn.className = 'icon-btn';
@@ -786,6 +904,7 @@ export class SelectionPopup {
       this.hide();
     });
 
+    actions.appendChild(ttsBtn);
     actions.appendChild(copyBtn);
     actions.appendChild(retryBtn);
     actions.appendChild(closeBtn);
@@ -849,6 +968,7 @@ export class SelectionPopup {
         text: this.selectedText,
         targetLang: this.currentTargetLang,
         style: settings.style,
+        pageContext: this.getPageContext(),
         bypassCache,
       },
       {
@@ -943,7 +1063,9 @@ export class SelectionPopup {
   }
 
   hide(): void {
+    this.stopSpeech();
     this.abortStream();
+    this.activeTtsBtn = null;
     this.mode = 'hidden';
     if (this.shadow) {
       const layer = this.shadow.querySelector('.layer');

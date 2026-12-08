@@ -1,12 +1,21 @@
-import { isDomainBlocked } from '../shared/storage';
+import {
+  isDomainAlwaysTranslated,
+  isDomainBlocked,
+} from '../shared/storage';
 import type { LuminaTransport } from '../shared/transport';
 import type {
   DisplayMode,
   ExtensionSettings,
+  HoverTranslateKey,
   PageTranslationState,
   PageTranslationStatus,
+  TranslationTheme,
 } from '../shared/types';
-import { extractTranslatableBlocks } from './dom-extractor';
+import {
+  extractTranslatableBlocks,
+  findNearestTranslatableBlock,
+  isTranslatableText,
+} from './dom-extractor';
 import { attachShadowStyles } from './shadow-styles';
 
 interface ManagedBlock {
@@ -17,6 +26,7 @@ interface ManagedBlock {
   status: 'pending' | 'queued' | 'loading' | 'done' | 'error';
   translation?: string;
   errorMessage?: string;
+  singleHover?: boolean;
 }
 
 export interface PageTranslatorOptions {
@@ -26,6 +36,8 @@ export interface PageTranslatorOptions {
   transport: LuminaTransport;
   getSettings: () => ExtensionSettings;
   onStatusChange?: (status: PageTranslationStatus) => void;
+  showLegacyStatusPill?: boolean;
+  enableHoverShortcut?: boolean;
 }
 
 const STYLE_ELEMENT_ID = 'lumina-page-translation-styles';
@@ -64,22 +76,101 @@ lumina-translation {
   padding: 0.28em 0 0.28em 0.72em;
   border-left: 2.5px solid rgba(99, 102, 241, 0.72);
   color: inherit;
-  opacity: 0.88;
+  opacity: 0.9;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   font-size: 0.96em;
   line-height: 1.65;
   font-weight: 400;
   letter-spacing: 0.01em;
   border-radius: 0 4px 4px 0;
-  transition: opacity 0.2s ease, border-color 0.2s ease;
+  transition: opacity 0.2s ease, border-color 0.2s ease, filter 0.2s ease, background-color 0.2s ease;
   word-break: break-word;
+}
+
+lumina-translation[data-theme="left-border"] {
+  padding: 0.28em 0 0.28em 0.72em;
+  border: none;
+  border-left: 2.5px solid rgba(99, 102, 241, 0.72);
+  background: transparent;
+  border-radius: 0 4px 4px 0;
+  opacity: 0.9;
+}
+
+lumina-translation[data-theme="underline"] {
+  padding: 0.14em 0;
+  border: none;
+  background: transparent;
+  border-radius: 0;
+  opacity: 0.92;
+  text-decoration-line: underline;
+  text-decoration-style: dashed;
+  text-decoration-color: rgba(99, 102, 241, 0.55);
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1.5px;
+}
+
+lumina-translation[data-theme="weakened"] {
+  padding: 0.12em 0;
+  border: none;
+  background: transparent;
+  border-radius: 0;
+  opacity: 0.72;
+}
+
+lumina-translation[data-theme="highlight"] {
+  padding: 0.36em 0.68em;
+  border: none;
+  background: rgba(99, 102, 241, 0.08);
+  border-radius: 6px;
+  opacity: 0.95;
+}
+
+lumina-translation[data-theme="paper"] {
+  padding: 0.42em 0.75em;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(148, 163, 184, 0.09);
+  border-radius: 8px;
+  opacity: 0.95;
+}
+
+lumina-translation[data-theme="mask"] {
+  padding: 0.28em 0.55em;
+  border: none;
+  background: rgba(99, 102, 241, 0.05);
+  border-radius: 6px;
+  filter: blur(5px);
+  opacity: 0.72;
+  cursor: pointer;
+  transition: filter 0.2s ease, opacity 0.2s ease;
+}
+
+lumina-translation[data-theme="mask"]:hover,
+lumina-translation[data-theme="mask"][data-revealed="true"],
+lumina-translation[data-theme="mask"][data-state="loading"],
+lumina-translation[data-theme="mask"][data-state="error"] {
+  filter: none;
+  opacity: 1;
+}
+
+lumina-translation[data-theme="minimal"] {
+  padding: 0.1em 0;
+  border: none;
+  background: transparent;
+  border-radius: 0;
+  opacity: 0.92;
 }
 
 [data-lumina-block="true"][data-lumina-mode="replace"] > lumina-translation {
   margin-top: 0;
   padding: 0;
+  border: none;
   border-left: none;
-  opacity: 1;
+  border-radius: 0;
+  background: transparent;
+  text-decoration: none;
+  filter: none !important;
+  opacity: 1 !important;
+  cursor: inherit;
   font-size: var(--lumina-fs, 15px) !important;
   line-height: var(--lumina-lh, 1.6) !important;
   color: var(--lumina-color, inherit) !important;
@@ -112,13 +203,15 @@ lumina-translation .lumina-shimmer {
 }
 
 lumina-translation[data-state="error"] {
-  border-left-color: rgba(239, 68, 68, 0.7);
+  border-left: 2.5px solid rgba(239, 68, 68, 0.7);
+  padding-left: 0.72em;
   color: #dc2626;
   font-size: 0.85em;
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  text-decoration: none;
 }
 
 lumina-translation .lumina-retry-btn {
@@ -141,8 +234,22 @@ lumina-translation .lumina-retry-btn:hover {
 }
 
 @media (prefers-color-scheme: dark) {
-  lumina-translation {
+  lumina-translation,
+  lumina-translation[data-theme="left-border"] {
     border-left-color: rgba(129, 140, 248, 0.78);
+  }
+  lumina-translation[data-theme="underline"] {
+    text-decoration-color: rgba(129, 140, 248, 0.65);
+  }
+  lumina-translation[data-theme="highlight"] {
+    background: rgba(129, 140, 248, 0.14);
+  }
+  lumina-translation[data-theme="paper"] {
+    background: rgba(148, 163, 184, 0.12);
+    border-color: rgba(148, 163, 184, 0.28);
+  }
+  lumina-translation[data-theme="mask"] {
+    background: rgba(129, 140, 248, 0.08);
   }
   lumina-translation[data-state="error"] {
     color: #f87171;
@@ -205,14 +312,12 @@ const STATUS_PILL_CSS = `
 
 @keyframes pulse {
   0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(1.35); opacity: 0.6; }
+  50% { transform: scale(1.3); opacity: 0.65; }
 }
 
 .label {
-  font-weight: 600;
-  color: #1e293b;
+  font-weight: 500;
   white-space: nowrap;
-  padding-right: 2px;
 }
 
 .divider {
@@ -224,47 +329,48 @@ const STATUS_PILL_CSS = `
 .btn {
   border: none;
   background: transparent;
-  color: #475569;
+  color: #4f46e5;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   padding: 5px 8px;
   border-radius: 999px;
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
-  white-space: nowrap;
   font-family: inherit;
 }
 
 .btn:hover {
-  background: rgba(99, 102, 241, 0.1);
-  color: #4f46e5;
+  background: rgba(99, 102, 241, 0.12);
 }
 
-.btn.danger:hover {
-  background: rgba(239, 68, 68, 0.1);
-  color: #dc2626;
+.btn.restore {
+  color: #64748b;
+}
+
+.btn.restore:hover {
+  background: rgba(148, 163, 184, 0.18);
+  color: #0f172a;
 }
 
 @media (prefers-color-scheme: dark) {
   .pill {
     background: rgba(15, 23, 42, 0.9);
-    color: #f8fafc;
-    border-color: rgba(129, 140, 248, 0.28);
+    color: #f1f5f9;
+    border-color: rgba(129, 140, 248, 0.3);
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   }
-  .label {
-    color: #f1f5f9;
-  }
   .btn {
-    color: #cbd5e1;
+    color: #818cf8;
   }
   .btn:hover {
     background: rgba(129, 140, 248, 0.18);
-    color: #a5b4fc;
   }
-  .btn.danger:hover {
-    background: rgba(248, 113, 113, 0.16);
-    color: #fca5a5;
+  .btn.restore {
+    color: #94a3b8;
+  }
+  .btn.restore:hover {
+    color: #f8fafc;
+    background: rgba(148, 163, 184, 0.2);
   }
 }
 `;
@@ -274,34 +380,65 @@ const adoptedDocuments = new WeakSet<Document>();
 function isLuminaOwnedNode(node: Node): boolean {
   if (node.nodeType !== 1) return false;
   const el = node as Element;
-  const tag = el.tagName.toUpperCase();
+  if (el.tagName.toUpperCase() === 'LUMINA-TRANSLATION') return true;
+  if (el.hasAttribute('data-lumina-owned')) return true;
   return (
-    tag === 'LUMINA-TRANSLATION' ||
-    el.hasAttribute('data-lumina-owned') ||
     el.id === 'lumina-status-host' ||
-    el.id === 'lumina-selection-host'
+    el.id === 'lumina-selection-host' ||
+    el.id === 'lumina-floating-ball-host' ||
+    el.id === 'lumina-input-toast-host'
   );
+}
+
+function isEditableElement(el: EventTarget | null): boolean {
+  if (!(el instanceof Element)) return false;
+  const tag = el.tagName.toUpperCase();
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  return el.closest('[contenteditable="true"], [contenteditable=""]') !== null;
+}
+
+function isOtherModifierPressed(
+  e: KeyboardEvent,
+  expected: HoverTranslateKey,
+): boolean {
+  if (expected === 'Alt') return e.ctrlKey || e.metaKey || e.shiftKey;
+  if (expected === 'Control') return e.altKey || e.metaKey || e.shiftKey;
+  if (expected === 'Shift') return e.altKey || e.ctrlKey || e.metaKey;
+  return true;
 }
 
 export class PageTranslator {
   private readonly options: PageTranslatorOptions;
   private state: PageTranslationState = 'idle';
-  private displayMode: DisplayMode = 'bilingual';
+  private displayMode: DisplayMode;
+  private translationTheme: TranslationTheme;
   private blocks: ManagedBlock[] = [];
-  private blockByElement = new WeakMap<Element, ManagedBlock>();
+  private blockByElement = new Map<Element, ManagedBlock>();
+  private nextBlockId = 0;
   private queue: ManagedBlock[] = [];
   private activeWorkers = 0;
   private observer: IntersectionObserver | null = null;
   private mutationObserver: MutationObserver | null = null;
   private mutationTimer: ReturnType<typeof setTimeout> | null = null;
-  private nextBlockId = 0;
   private runToken = 0;
   private statusHost: HTMLDivElement | null = null;
   private statusShadow: ShadowRoot | null = null;
+  private originalTitle: string | null = null;
+
+  // Hover-key single paragraph translation state
+  private lastHoverTarget: Element | null = null;
+  private hoverKeyArmed = false;
+  private hoverListenersBound = false;
 
   constructor(options: PageTranslatorOptions) {
     this.options = options;
-    this.displayMode = options.getSettings().displayMode;
+    const initial = options.getSettings();
+    this.displayMode = initial.displayMode;
+    this.translationTheme = initial.translationTheme;
+
+    if (options.enableHoverShortcut !== false) {
+      this.bindHoverListeners();
+    }
   }
 
   private getRoot(): HTMLElement {
@@ -312,11 +449,19 @@ export class PageTranslator {
     return this.options.domain ?? window.location.hostname;
   }
 
+  private getPageContext(): string {
+    const title = (this.originalTitle ?? document.title ?? '').trim();
+    const domain = this.getDomain().trim();
+    if (title && domain) return `${title} (${domain})`;
+    return title || domain;
+  }
+
   private ensurePageStyles(): void {
-    const doc = this.getRoot().ownerDocument;
+    const root = this.getRoot();
+    const doc = root.ownerDocument;
     const win = doc.defaultView;
 
-    // Skip if content.css was already injected via manifest content_scripts.css, insertCSS, or Vite
+    // Skip if content.css was already injected via manifest, scripting.insertCSS, or Vite
     if (win && typeof win.getComputedStyle === 'function') {
       try {
         const marker = win
@@ -325,7 +470,7 @@ export class PageTranslator {
           .trim();
         if (marker === '1') return;
       } catch {
-        // Ignore and continue to fallback
+        // Continue to fallback check
       }
     }
 
@@ -333,7 +478,7 @@ export class PageTranslator {
       return;
     }
 
-    // Prefer constructable adoptedStyleSheets (CSP-friendly)
+    // Prefer constructable adoptedStyleSheets (works under strict style-src CSP)
     try {
       const SheetCtor =
         win?.CSSStyleSheet ??
@@ -398,6 +543,11 @@ export class PageTranslator {
       failed,
       domain,
       excluded: isDomainBlocked(domain, settings.domainBlocklist),
+      alwaysTranslate: isDomainAlwaysTranslated(
+        domain,
+        settings.alwaysTranslateDomains,
+      ),
+      translationTheme: this.translationTheme,
     };
   }
 
@@ -405,6 +555,40 @@ export class PageTranslator {
     const status = this.getStatus();
     this.renderStatusPill(status);
     this.options.onStatusChange?.(status);
+  }
+
+  applySettings(settings: ExtensionSettings): void {
+    let changed = false;
+    if (settings.translationTheme !== this.translationTheme) {
+      this.translationTheme = settings.translationTheme;
+      for (const block of this.blocks) {
+        block.translationEl.setAttribute('data-theme', this.translationTheme);
+        if (this.translationTheme !== 'mask') {
+          block.translationEl.removeAttribute('data-revealed');
+        }
+      }
+      changed = true;
+    }
+    if (this.state === 'idle' && settings.displayMode !== this.displayMode) {
+      this.displayMode = settings.displayMode;
+      changed = true;
+    }
+    if (changed) {
+      this.notifyStatus();
+    }
+  }
+
+  setTheme(theme: TranslationTheme): PageTranslationStatus {
+    this.translationTheme = theme;
+    this.pruneDisconnectedBlocks();
+    for (const block of this.blocks) {
+      block.translationEl.setAttribute('data-theme', theme);
+      if (theme !== 'mask') {
+        block.translationEl.removeAttribute('data-revealed');
+      }
+    }
+    this.notifyStatus();
+    return this.getStatus();
   }
 
   async toggle(explicitMode?: DisplayMode): Promise<PageTranslationStatus> {
@@ -417,6 +601,7 @@ export class PageTranslator {
   async start(explicitMode?: DisplayMode): Promise<PageTranslationStatus> {
     const settings = this.options.getSettings();
     this.displayMode = explicitMode ?? settings.displayMode;
+    this.translationTheme = settings.translationTheme;
 
     if (this.state !== 'idle') {
       this.setDisplayMode(this.displayMode);
@@ -428,21 +613,86 @@ export class PageTranslator {
 
     this.ensurePageStyles();
     this.runToken++;
-    this.nextBlockId = 0;
 
     const root = this.getRoot();
-    const extracted = extractTranslatableBlocks(root, settings.targetLang);
-
-    this.blocks = extracted.map((item) =>
-      this.attachBlock(item.element, item.text, this.nextBlockId++),
+    const extracted = extractTranslatableBlocks(
+      root,
+      settings.targetLang,
+      settings.translationScope,
     );
-    this.state = this.blocks.length === 0 ? 'done' : 'translating';
-    this.mountStatusPill();
+
+    const newBlocks = extracted
+      .filter(
+        (item) =>
+          !this.blockByElement.has(item.element) &&
+          item.element.getAttribute('data-lumina-block') !== 'true',
+      )
+      .map((item) =>
+        this.attachBlock(item.element, item.text, this.nextBlockId++),
+      );
+
+    // Update displayMode and theme on any pre-existing hover-translated blocks
+    for (const block of this.blocks) {
+      block.element.setAttribute('data-lumina-mode', this.displayMode);
+      block.translationEl.setAttribute('data-theme', this.translationTheme);
+    }
+
+    this.blocks.push(...newBlocks);
+    this.state = newBlocks.length === 0 ? 'done' : 'translating';
+    if (this.options.showLegacyStatusPill) {
+      this.mountStatusPill();
+    }
     this.notifyStatus();
 
-    this.setupIntersectionObserver(this.blocks);
+    this.setupIntersectionObserver(newBlocks);
     this.setupMutationObserver();
+    this.translateDocumentTitleIfEnabled(settings, this.runToken);
     return this.getStatus();
+  }
+
+  private translateDocumentTitleIfEnabled(
+    settings: ExtensionSettings,
+    token: number,
+  ): void {
+    if (!settings.translatePageTitle) return;
+    const isFullDocument =
+      !this.options.root || this.options.root === document.body;
+    if (!isFullDocument) return;
+
+    const currentTitle = document.title.trim();
+    if (!currentTitle || !isTranslatableText(currentTitle, settings.targetLang)) {
+      return;
+    }
+
+    if (this.originalTitle === null) {
+      this.originalTitle = document.title;
+    }
+    const baseTitle = this.originalTitle;
+
+    void this.options.transport
+      .translateText({
+        text: baseTitle,
+        targetLang: settings.targetLang,
+        style: settings.style,
+        pageContext: this.getDomain(),
+      })
+      .then((res) => {
+        if (token !== this.runToken || this.state === 'idle') return;
+        const translated = res.translation?.trim();
+        if (translated && translated !== baseTitle) {
+          document.title = `${translated} | ${baseTitle}`;
+        }
+      })
+      .catch(() => {
+        // Non-critical: keep original title on error
+      });
+  }
+
+  private restoreDocumentTitle(): void {
+    if (this.originalTitle !== null) {
+      document.title = this.originalTitle;
+      this.originalTitle = null;
+    }
   }
 
   /**
@@ -454,6 +704,7 @@ export class PageTranslator {
     element: HTMLElement,
     text: string,
     id: number,
+    singleHover = false,
   ): ManagedBlock {
     const doc = element.ownerDocument;
     const win = doc.defaultView;
@@ -486,6 +737,20 @@ export class PageTranslator {
     const translationEl = doc.createElement('lumina-translation');
     translationEl.setAttribute('data-lumina-owned', 'true');
     translationEl.setAttribute('data-state', 'pending');
+    translationEl.setAttribute('data-theme', this.translationTheme);
+
+    // Click-to-reveal support for mask (blur) learning mode
+    translationEl.addEventListener('click', (e) => {
+      if (translationEl.getAttribute('data-theme') !== 'mask') return;
+      if (translationEl.getAttribute('data-state') !== 'done') return;
+      e.stopPropagation();
+      const revealed = translationEl.getAttribute('data-revealed') === 'true';
+      if (revealed) {
+        translationEl.removeAttribute('data-revealed');
+      } else {
+        translationEl.setAttribute('data-revealed', 'true');
+      }
+    });
 
     element.appendChild(translationEl);
     element.setAttribute('data-lumina-block', 'true');
@@ -497,10 +762,192 @@ export class PageTranslator {
       text,
       translationEl,
       status: 'pending',
+      singleHover,
     };
+
     this.blockByElement.set(element, managed);
     return managed;
   }
+
+  private detachBlock(block: ManagedBlock): void {
+    this.observer?.unobserve(block.element);
+    block.translationEl.remove();
+    block.element.removeAttribute('data-lumina-block');
+    block.element.removeAttribute('data-lumina-mode');
+    block.element.removeAttribute('data-lumina-flex-row');
+    block.element.style.removeProperty('--lumina-fs');
+    block.element.style.removeProperty('--lumina-lh');
+    block.element.style.removeProperty('--lumina-color');
+    this.blockByElement.delete(block.element);
+    this.blocks = this.blocks.filter((b) => b !== block);
+    this.queue = this.queue.filter((b) => b !== block);
+  }
+
+  /* ---------------- Hover-Key Single Paragraph Translation ---------------- */
+
+  private handleMouseMove = (e: MouseEvent): void => {
+    const settings = this.options.getSettings();
+    if (settings.hoverTranslateKey === 'off') return;
+    if (e.target instanceof Element) {
+      this.lastHoverTarget = e.target;
+    }
+  };
+
+  private handleKeyDown = (e: KeyboardEvent): void => {
+    const settings = this.options.getSettings();
+    const key = settings.hoverTranslateKey;
+    if (key === 'off') {
+      this.hoverKeyArmed = false;
+      return;
+    }
+
+    if (e.key === key && !e.repeat && !isOtherModifierPressed(e, key)) {
+      this.hoverKeyArmed = true;
+      return;
+    }
+
+    // Any other key cancels the clean single-key tap (e.g. Alt+T, Ctrl+C)
+    this.hoverKeyArmed = false;
+  };
+
+  private handleKeyUp = (e: KeyboardEvent): void => {
+    const settings = this.options.getSettings();
+    const key = settings.hoverTranslateKey;
+    if (key === 'off' || !this.hoverKeyArmed) return;
+
+    if (e.key !== key) {
+      this.hoverKeyArmed = false;
+      return;
+    }
+
+    this.hoverKeyArmed = false;
+
+    if (isEditableElement(document.activeElement)) return;
+    if (isDomainBlocked(this.getDomain(), settings.domainBlocklist)) return;
+
+    const target = this.lastHoverTarget;
+    if (!target || !target.isConnected) return;
+    void this.toggleBlockAtElement(target);
+  };
+
+  private handleCancelHoverArm = (): void => {
+    this.hoverKeyArmed = false;
+  };
+
+  private bindHoverListeners(): void {
+    if (this.hoverListenersBound) return;
+    this.hoverListenersBound = true;
+    const doc = this.getRoot().ownerDocument;
+    const win = doc.defaultView;
+    doc.addEventListener('mousemove', this.handleMouseMove, { passive: true });
+    doc.addEventListener('keydown', this.handleKeyDown, true);
+    doc.addEventListener('keyup', this.handleKeyUp, true);
+    doc.addEventListener('mousedown', this.handleCancelHoverArm, true);
+    win?.addEventListener('blur', this.handleCancelHoverArm);
+  }
+
+  private unbindHoverListeners(): void {
+    if (!this.hoverListenersBound) return;
+    this.hoverListenersBound = false;
+    const doc = this.getRoot().ownerDocument;
+    const win = doc.defaultView;
+    doc.removeEventListener('mousemove', this.handleMouseMove);
+    doc.removeEventListener('keydown', this.handleKeyDown, true);
+    doc.removeEventListener('keyup', this.handleKeyUp, true);
+    doc.removeEventListener('mousedown', this.handleCancelHoverArm, true);
+    win?.removeEventListener('blur', this.handleCancelHoverArm);
+  }
+
+  /**
+   * Toggles translation for the single translatable block nearest to `target`.
+   * If already translated, removes that single block cleanly; otherwise attaches
+   * and translates just that block immediately without affecting other blocks.
+   */
+  async toggleBlockAtElement(target: Element | null): Promise<boolean> {
+    if (!target) return false;
+    const settings = this.options.getSettings();
+    const root = this.getRoot();
+    const found = findNearestTranslatableBlock(target, root, settings.targetLang);
+    if (!found) return false;
+
+    const existing = this.blockByElement.get(found.element);
+    if (existing) {
+      this.detachBlock(existing);
+      this.notifyStatus();
+      return true;
+    }
+
+    // Also handle orphaned DOM attribute if present outside map
+    if (found.element.getAttribute('data-lumina-block') === 'true') {
+      found.element.querySelector('lumina-translation')?.remove();
+      found.element.removeAttribute('data-lumina-block');
+      found.element.removeAttribute('data-lumina-mode');
+      found.element.removeAttribute('data-lumina-flex-row');
+      found.element.style.removeProperty('--lumina-fs');
+      found.element.style.removeProperty('--lumina-lh');
+      found.element.style.removeProperty('--lumina-color');
+      this.notifyStatus();
+      return true;
+    }
+
+    this.ensurePageStyles();
+    this.translationTheme = settings.translationTheme;
+    const block = this.attachBlock(
+      found.element,
+      found.text,
+      this.nextBlockId++,
+      true,
+    );
+    this.blocks.push(block);
+    await this.translateSingleBlock(block);
+    return true;
+  }
+
+  private async translateSingleBlock(block: ManagedBlock): Promise<void> {
+    const token = this.runToken;
+    const settings = this.options.getSettings();
+    block.status = 'loading';
+    block.errorMessage = undefined;
+    this.renderBlockLoading(block);
+    this.notifyStatus();
+
+    try {
+      const res = await this.options.transport.translateText({
+        text: block.text,
+        targetLang: settings.targetLang,
+        style: settings.style,
+        pageContext: this.getPageContext(),
+      });
+      if (
+        token !== this.runToken ||
+        !block.element.isConnected ||
+        !this.blockByElement.has(block.element)
+      ) {
+        return;
+      }
+      const translated = res.translation?.trim();
+      if (translated) {
+        this.renderBlockDone(block, translated);
+      } else {
+        this.renderBlockError(block, '未获取到有效译文');
+      }
+    } catch (err: unknown) {
+      if (
+        token !== this.runToken ||
+        !block.element.isConnected ||
+        !this.blockByElement.has(block.element)
+      ) {
+        return;
+      }
+      const message =
+        err instanceof Error ? err.message : '请求失败，请检查模型配置';
+      this.renderBlockError(block, message);
+    } finally {
+      this.notifyStatus();
+    }
+  }
+
+  /* ---------------- Viewport & Mutation Observers ---------------- */
 
   private ensureIntersectionObserver(): IntersectionObserver | null {
     if (this.observer) return this.observer;
@@ -657,7 +1104,11 @@ export class PageTranslator {
     this.pruneDisconnectedBlocks();
     const settings = this.options.getSettings();
     const root = this.getRoot();
-    const extracted = extractTranslatableBlocks(root, settings.targetLang);
+    const extracted = extractTranslatableBlocks(
+      root,
+      settings.targetLang,
+      settings.translationScope,
+    );
 
     const fresh = extracted.filter(
       (item) =>
@@ -731,6 +1182,10 @@ export class PageTranslator {
     retryBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
+      if (this.state === 'idle' && block.singleHover) {
+        void this.translateSingleBlock(block);
+        return;
+      }
       if (this.state === 'paused' || this.state === 'done') {
         this.state = 'translating';
       }
@@ -796,6 +1251,7 @@ export class PageTranslator {
         texts: batch.map((b) => b.text),
         targetLang: settings.targetLang,
         style: settings.style,
+        pageContext: this.getPageContext(),
       });
 
       if (token !== this.runToken) return;
@@ -895,16 +1351,18 @@ export class PageTranslator {
     this.blocks = [];
     this.nextBlockId = 0;
     this.state = 'idle';
+    this.restoreDocumentTitle();
     this.unmountStatusPill();
     this.notifyStatus();
     return this.getStatus();
   }
 
   destroy(): void {
+    this.unbindHoverListeners();
     this.restore();
   }
 
-  /* ---------------- Shadow DOM Floating Status Pill ---------------- */
+  /* ---------------- Legacy Shadow DOM Floating Status Pill (Optional) ---------------- */
 
   private mountStatusPill(): void {
     if (this.statusHost) return;
@@ -1000,7 +1458,7 @@ export class PageTranslator {
 
     const restoreBtn = doc.createElement('button');
     restoreBtn.type = 'button';
-    restoreBtn.className = 'btn danger';
+    restoreBtn.className = 'btn restore';
     restoreBtn.textContent = '恢复原文';
     restoreBtn.addEventListener('click', () => {
       this.restore();

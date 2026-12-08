@@ -20,6 +20,8 @@ function createMockTransport(
     failed: 0,
     domain: 'x.com',
     excluded: false,
+    alwaysTranslate: false,
+    translationTheme: 'left-border',
   };
   return {
     getSettings: vi.fn(async () => settings),
@@ -221,6 +223,65 @@ describe('PageTranslator (React-safe non-reparenting & MutationObserver)', () =>
     document.getElementById('tweet-1')!.remove();
     expect(translator.getStatus().total).toBe(1);
     expect(translator.getStatus().translated).toBe(1);
+
+    translator.destroy();
+  });
+
+  it('supports instant theme switching via setTheme(), single-paragraph hover toggle, and document.title translation/restore', async () => {
+    document.title = 'Engineering Notes on Resilient Interfaces';
+    document.body.innerHTML = `
+      <main id="article">
+        <p id="para-1"><span id="para-1-span">First English paragraph for hover test.</span></p>
+        <p id="para-2">Second English paragraph stays untouched during single hover.</p>
+      </main>
+    `;
+
+    const settings: ExtensionSettings = createDefaultSettings();
+    const transport = createMockTransport();
+    const translator = new PageTranslator({
+      domain: 'blog.example.com',
+      transport,
+      getSettings: () => settings,
+    });
+
+    // Hover-toggle ONLY para-1
+    const toggledOn = await translator.toggleBlockAtElement(
+      document.getElementById('para-1-span'),
+    );
+    expect(toggledOn).toBe(true);
+    expect(
+      document.querySelector('#para-1 lumina-translation[data-state="done"]')
+        ?.textContent,
+    ).toBe('译:First English paragraph for hover test.');
+    expect(document.querySelector('#para-2 lumina-translation')).toBeNull();
+
+    // Live theme switch updates existing single-hover block immediately
+    translator.setTheme('mask');
+    expect(
+      document.querySelector('#para-1 lumina-translation')?.getAttribute('data-theme'),
+    ).toBe('mask');
+
+    // Hover-toggle para-1 again -> removes ONLY para-1 translation
+    const toggledOff = await translator.toggleBlockAtElement(
+      document.getElementById('para-1-span'),
+    );
+    expect(toggledOff).toBe(true);
+    expect(document.querySelector('#para-1 lumina-translation')).toBeNull();
+
+    // Full-page translation also translates document.title and restores it cleanly
+    await translator.start('bilingual');
+    await waitFor(
+      () =>
+        translator.getStatus().state === 'done' &&
+        document.title.includes('译:Engineering Notes on Resilient Interfaces'),
+    );
+    expect(document.title).toBe(
+      '译:Engineering Notes on Resilient Interfaces | Engineering Notes on Resilient Interfaces',
+    );
+
+    translator.restore();
+    expect(document.title).toBe('Engineering Notes on Resilient Interfaces');
+    expect(document.querySelectorAll('lumina-translation')).toHaveLength(0);
 
     translator.destroy();
   });

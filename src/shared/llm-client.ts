@@ -632,6 +632,7 @@ export async function translateText(
     style: options.style ?? settings.style,
     customPrompt: settings.customPrompt,
     glossary: settings.glossary,
+    pageContext: options.pageContext,
   });
 
   const translation = await executeCompletion(
@@ -654,6 +655,7 @@ export async function translateBatch(
   options?: {
     targetLang?: TargetLanguageCode;
     style?: TranslationStyle;
+    pageContext?: string;
     signal?: AbortSignal;
   },
   fetchImpl: typeof fetch = fetch,
@@ -664,11 +666,12 @@ export async function translateBatch(
 
   const targetLang = options?.targetLang ?? settings.targetLang;
   const style = options?.style ?? settings.style;
+  const pageContext = options?.pageContext;
 
   if (texts.length === 1) {
     const single = await translateText(
       settings,
-      { text: texts[0], targetLang, style, signal: options?.signal },
+      { text: texts[0], targetLang, style, pageContext, signal: options?.signal },
       fetchImpl,
     );
     return { translations: [single.translation], usedFallback: false };
@@ -680,6 +683,7 @@ export async function translateBatch(
     style,
     customPrompt: settings.customPrompt,
     glossary: settings.glossary,
+    pageContext,
   });
 
   const raw = await executeCompletion(
@@ -702,7 +706,7 @@ export async function translateBatch(
   for (const item of texts) {
     const res = await translateText(
       settings,
-      { text: item, targetLang, style, signal: options?.signal },
+      { text: item, targetLang, style, pageContext, signal: options?.signal },
       fetchImpl,
     );
     fallbackTranslations.push(res.translation);

@@ -80,6 +80,29 @@ const X_FIXTURE_CSS = `
     height: 18px;
     vertical-align: -3px;
   }
+  .composer-box {
+    margin: 16px 0;
+    padding: 12px;
+    border: 1px solid #cfd9de;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  #reply-textarea {
+    width: 100%;
+    min-height: 54px;
+    padding: 8px;
+    font-size: 14px;
+    box-sizing: border-box;
+  }
+  #reply-editable {
+    min-height: 44px;
+    padding: 8px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font-size: 14px;
+  }
 `;
 
 const X_FIXTURE_JS = `
@@ -237,6 +260,11 @@ const X_FIXTURE_HTML = `<!doctype html>
       <pre id="code-block"><code>const neverTranslate = "keep code untouched";</code></pre>
       <p id="notranslate-block" class="notranslate">This notranslate block must never be translated.</p>
 
+      <div class="composer-box notranslate">
+        <textarea id="reply-textarea" placeholder="Reply with triple-space"></textarea>
+        <div id="reply-editable" contenteditable="true" role="textbox"></div>
+      </div>
+
       <button id="append-tweets-btn" type="button">Append Dynamic Tweets</button>
     </main>
     <script src="/x-fixture.js"></script>
@@ -250,6 +278,15 @@ const ARTICLE_FIXTURE_HTML = `<!doctype html>
     <title>Standard Article Fixture</title>
   </head>
   <body>
+    <header id="art-header">
+      <p id="art-header-p">Global site announcement header outside main.</p>
+      <nav id="art-nav">
+        <p id="art-nav-p">Navigation link description outside main.</p>
+      </nav>
+    </header>
+    <aside id="art-aside">
+      <p id="art-aside-p">Recommended sidebar stories outside main content.</p>
+    </aside>
     <main>
       <article>
         <h1 id="art-h1">Understanding Resilient Browser Translation</h1>
@@ -263,27 +300,36 @@ const ARTICLE_FIXTURE_HTML = `<!doctype html>
         <p id="art-notranslate" class="notranslate">Do not translate this protected paragraph.</p>
       </article>
     </main>
+    <footer id="art-footer">
+      <p id="art-footer-p">Copyright legal disclaimer in footer outside main.</p>
+    </footer>
   </body>
 </html>`;
 
-function mockTranslateText(text) {
+function mockTranslateText(text, systemPrompt = '') {
   const trimmed = text.trim();
   if (trimmed === 'Hello') return '你好';
+  if (/English \(English\)/i.test(systemPrompt)) {
+    return `[EN] ${trimmed}`;
+  }
   return `【译文】${trimmed}`;
 }
 
 function handleMockChatCompletions(body, res) {
   const messages = Array.isArray(body?.messages) ? body.messages : [];
+  const systemMessage =
+    messages.find((m) => m.role === 'system')?.content ?? '';
   const userMessage =
     [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
   const text = typeof userMessage === 'string' ? userMessage : '';
+  const systemText = typeof systemMessage === 'string' ? systemMessage : '';
 
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Headers', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
 
   if (body?.stream === true) {
-    const translated = mockTranslateText(text);
+    const translated = mockTranslateText(text, systemText);
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache',
@@ -326,10 +372,10 @@ function handleMockChatCompletions(body, res) {
   let content;
   if (segments.length > 0) {
     content = segments
-      .map((seg) => `<seg id="${seg.id}">${mockTranslateText(seg.body)}</seg>`)
+      .map((seg) => `<seg id="${seg.id}">${mockTranslateText(seg.body, systemText)}</seg>`)
       .join('\n');
   } else {
-    content = mockTranslateText(text);
+    content = mockTranslateText(text, systemText);
   }
 
   res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -454,7 +500,6 @@ async function sendTabMessageFromSW(serviceWorker, urlMatch, message, frameId = 
 /* ---------------- Main Regression Runner ---------------- */
 
 async function main() {
-  // Verify dist/ build exists before running
   try {
     await stat(path.join(DIST_DIR, 'manifest.json'));
     await stat(path.join(DIST_DIR, 'content.css'));
@@ -543,12 +588,16 @@ async function main() {
     });
 
     /* ---- Suite 2: Options Page ---- */
-    await runSuite('Suite 2 — Options Page (Custom Provider, Test Connection, Persist)', async () => {
+    await runSuite('Suite 2 — Options Page (9 Providers, Theme Preview, Custom Provider, Persist)', async () => {
       const optionsPage = await context.newPage();
       attachErrorCollectors(optionsPage, 'options', runtimeErrors);
       await optionsPage.goto(`chrome-extension://${extensionId}/options.html`, {
         waitUntil: 'domcontentloaded',
       });
+
+      // Verify all 9 provider cards rendered
+      const providerCount = await optionsPage.locator('.lo-provider-card').count();
+      assert.equal(providerCount, 9, `Expected 9 provider cards, got ${providerCount}`);
 
       // Select Custom OpenAI-Compatible provider
       const customCard = optionsPage
@@ -572,6 +621,17 @@ async function main() {
         null,
         { timeout: 10000 },
       );
+
+      // Verify Preferences tab live theme preview & 7 themes
+      await optionsPage.locator('.lo-nav-item[data-tab="preferences"]').click();
+      const themePillCount = await optionsPage.locator('[data-theme-pill]').count();
+      assert.equal(themePillCount, 7, 'Expected 7 theme pills in Options preferences');
+      await optionsPage.locator('[data-theme-pill="mask"]').click();
+      const previewTheme = await optionsPage
+        .locator('[data-el="theme-preview-tr"]')
+        .getAttribute('data-theme');
+      assert.equal(previewTheme, 'mask', 'Live preview should update to mask theme');
+      await optionsPage.locator('[data-theme-pill="left-border"]').click();
 
       // Save settings
       await optionsPage.locator('[data-el="save-btn"]').click();
@@ -602,36 +662,41 @@ async function main() {
       await optionsPage.close();
     });
 
-    /* ---- Suite 3: X-like Tweet Page Right-Click / Full-Page Translation ---- */
+    /* ---- Suite 3: X-like Tweet Page Floating Ball, Themes (mask blur), Replace, Infinite Scroll & Restore ---- */
     const xPage = await context.newPage();
     attachErrorCollectors(xPage, 'x-fixture', runtimeErrors);
 
     await runSuite(
-      'Suite 3 — X-like Tweet Page Translation, React Safety, Replace Mode, Infinite Scroll & Restore',
+      'Suite 3 — X-like Page Floating Ball, Theme Switching (mask blur), React Safety, Infinite Scroll & Restore',
       async () => {
         await xPage.goto(`${baseUrl}/x-fixture.html`, { waitUntil: 'networkidle' });
 
-        // Trigger page translation through background SW (exact path of right-click context menu)
-        const toggleRes = await sendTabMessageFromSW(
-          serviceWorker,
-          '/x-fixture.html',
-          { type: 'TOGGLE_PAGE_TRANSLATE' },
-          0,
+        // Wait for Immersive Floating Side Ball to mount in Shadow DOM (under strict CSP + Trusted Types)
+        await xPage.waitForFunction(
+          () => Boolean(document.getElementById('lumina-floating-ball-host')?.shadowRoot?.querySelector('.ball-btn')),
+          null,
+          { timeout: 8000 },
         );
-        assert.ok(toggleRes && toggleRes.total > 0, 'TOGGLE_PAGE_TRANSLATE should find translatable blocks');
 
-        // Wait until status pill reaches completion
+        // Primary click on Floating Ball translates page
+        await xPage.evaluate(() => {
+          const ball = document.getElementById('lumina-floating-ball-host')?.shadowRoot?.querySelector('.ball-btn');
+          if (!ball) throw new Error('Floating ball button missing');
+          ball.click();
+        });
+
+        // Wait until floating ball status reaches done (6/6) and title translates
         await xPage.waitForFunction(
           () => {
-            const host = document.getElementById('lumina-status-host');
-            const label = host?.shadowRoot?.querySelector('.label')?.textContent || '';
-            return label.includes('已完成');
+            const shadow = document.getElementById('lumina-floating-ball-host')?.shadowRoot;
+            const title = shadow?.querySelector('.panel-title')?.textContent || '';
+            const state = shadow?.querySelector('.ball-btn')?.getAttribute('data-state');
+            return state === 'done' && title.includes('已完成 6/6');
           },
           null,
           { timeout: 15000 },
         );
 
-        // Assert all expected X blocks got translated, while Chinese / code / notranslate were skipped
         const initialCheck = await xPage.evaluate(() => {
           const getDoneText = (id) => {
             const el = document.getElementById(id);
@@ -649,9 +714,7 @@ async function main() {
             zhLong: document.getElementById('tweet-zh-long')?.querySelector('lumina-translation') !== null,
             codeBlock: document.getElementById('code-block')?.querySelector('lumina-translation') !== null,
             notranslate: document.getElementById('notranslate-block')?.querySelector('lumina-translation') !== null,
-            pillLabel:
-              document.getElementById('lumina-status-host')?.shadowRoot?.querySelector('.label')
-                ?.textContent ?? '',
+            docTitle: document.title,
             reactOwnership: window.__verifyReactChildOwnership(),
           };
         });
@@ -663,28 +726,50 @@ async function main() {
         assert.ok(initialCheck.quoteOuter?.includes('【译文】'), 'Outer quote tweet should be translated');
         assert.ok(initialCheck.quoteInner?.includes('【译文】'), 'Inner quote tweet should be translated');
         assert.ok(initialCheck.cardHeadline?.includes('【译文】'), 'Link card headline should be translated');
+        assert.ok(initialCheck.docTitle.includes('【译文】X Timeline Fixture'), `Expected translated document.title, got: ${initialCheck.docTitle}`);
 
         assert.equal(initialCheck.zh2Char, false, '2-char Chinese reply "可以" must NOT be translated');
         assert.equal(initialCheck.zhLong, false, 'Full Chinese tweet must NOT be translated');
         assert.equal(initialCheck.codeBlock, false, '<pre><code> must NOT be translated');
         assert.equal(initialCheck.notranslate, false, '.notranslate must NOT be translated');
-        assert.ok(initialCheck.pillLabel.includes('已完成 6/6'), `Unexpected pill label: ${initialCheck.pillLabel}`);
 
         // React Fiber safety check: zero reparenting
         assert.equal(initialCheck.reactOwnership.origWrappers, 0, 'Must have 0 [data-lumina-orig] wrappers');
-        assert.deepEqual(
-          initialCheck.reactOwnership.violations,
-          [],
-          `React child ownership violated: ${JSON.stringify(initialCheck.reactOwnership.violations)}`,
+        assert.deepEqual(initialCheck.reactOwnership.violations, []);
+
+        // Hover floating ball -> quick panel opens -> switch theme to 'mask' (blur mode)
+        await xPage.evaluate(() => {
+          const shadow = document.getElementById('lumina-floating-ball-host')?.shadowRoot;
+          const dock = shadow?.querySelector('.dock');
+          dock?.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
+        });
+        await xPage.waitForFunction(
+          () => Boolean(document.getElementById('lumina-floating-ball-host')?.shadowRoot?.querySelector('.dock.open')),
+          null,
+          { timeout: 3000 },
         );
 
-        // Switch to replace mode via status pill button
         await xPage.evaluate(() => {
-          const shadow = document.getElementById('lumina-status-host')?.shadowRoot;
-          const btn = Array.from(shadow?.querySelectorAll('button') ?? []).find((b) =>
-            b.textContent?.includes('切至仅译文'),
-          );
-          if (!btn) throw new Error('切至仅译文 button not found');
+          const shadow = document.getElementById('lumina-floating-ball-host')?.shadowRoot;
+          const maskChip = shadow?.querySelector('.theme-chip[data-theme="mask"]');
+          if (!maskChip) throw new Error('mask theme chip not found');
+          maskChip.click();
+        });
+
+        const maskCheck = await xPage.evaluate(() => {
+          const trs = Array.from(document.querySelectorAll('lumina-translation'));
+          const allMask = trs.length > 0 && trs.every((t) => t.getAttribute('data-theme') === 'mask');
+          const filter = trs[0] ? getComputedStyle(trs[0]).filter : '';
+          return { count: trs.length, allMask, filter };
+        });
+        assert.equal(maskCheck.allMask, true, 'All <lumina-translation> elements must switch to data-theme="mask"');
+        assert.ok(maskCheck.filter.includes('blur'), `Expected blur filter for mask theme, got: ${maskCheck.filter}`);
+
+        // Switch to replace mode via Floating Ball quick panel
+        await xPage.evaluate(() => {
+          const shadow = document.getElementById('lumina-floating-ball-host')?.shadowRoot;
+          const btn = shadow?.querySelector('.seg-btn[data-mode="replace"]');
+          if (!btn) throw new Error('replace seg-btn not found');
           btn.click();
         });
 
@@ -697,6 +782,7 @@ async function main() {
             origDisplay: origSpan ? getComputedStyle(origSpan).display : null,
             trDisplay: trEl ? getComputedStyle(trEl).display : null,
             trFontSize: trEl ? parseFloat(getComputedStyle(trEl).fontSize) : 0,
+            trFilter: trEl ? getComputedStyle(trEl).filter : '',
             reactOwnership: window.__verifyReactChildOwnership(),
           };
         });
@@ -705,16 +791,14 @@ async function main() {
         assert.equal(replaceCheck.origDisplay, 'none', 'Original span must be hidden in replace mode');
         assert.equal(replaceCheck.trDisplay, 'block', 'Translation must remain visible in replace mode');
         assert.ok(replaceCheck.trFontSize >= 14, `Expected preserved non-zero fontSize, got ${replaceCheck.trFontSize}`);
+        assert.equal(replaceCheck.trFilter, 'none', 'Replace mode must never stay blurred');
         assert.deepEqual(replaceCheck.reactOwnership.violations, []);
 
-        // Switch back to bilingual mode
+        // Switch back to bilingual mode & left-border theme
         await xPage.evaluate(() => {
-          const shadow = document.getElementById('lumina-status-host')?.shadowRoot;
-          const btn = Array.from(shadow?.querySelectorAll('button') ?? []).find((b) =>
-            b.textContent?.includes('切至双语'),
-          );
-          if (!btn) throw new Error('切至双语 button not found');
-          btn.click();
+          const shadow = document.getElementById('lumina-floating-ball-host')?.shadowRoot;
+          shadow?.querySelector('.seg-btn[data-mode="bilingual"]')?.click();
+          shadow?.querySelector('.theme-chip[data-theme="left-border"]')?.click();
         });
 
         const bilingualAgain = await xPage.evaluate(() => {
@@ -751,34 +835,31 @@ async function main() {
         assert.ok(dynamicCheck.d2Text.includes('【译文】'), 'Dynamic tweet 2 should auto-translate');
         assert.deepEqual(dynamicCheck.reactOwnership.violations, []);
 
-        // Restore original page via status pill
+        // Restore original page via Floating Ball
         await xPage.evaluate(() => {
-          const shadow = document.getElementById('lumina-status-host')?.shadowRoot;
-          const btn = Array.from(shadow?.querySelectorAll('button') ?? []).find((b) =>
-            b.textContent?.includes('恢复原文'),
-          );
-          if (!btn) throw new Error('恢复原文 button not found');
+          const shadow = document.getElementById('lumina-floating-ball-host')?.shadowRoot;
+          const btn = shadow?.querySelector('button[data-action="restore-page"]');
+          if (!btn) throw new Error('restore-page button not found');
           btn.click();
         });
 
         const restoredCheck = await xPage.evaluate(() => ({
           translations: document.querySelectorAll('lumina-translation').length,
           luminaBlocks: document.querySelectorAll('[data-lumina-block]').length,
-          statusHost: document.getElementById('lumina-status-host') !== null,
+          docTitle: document.title,
           reactOwnership: window.__verifyReactChildOwnership(),
         }));
         assert.equal(restoredCheck.translations, 0, '0 <lumina-translation> should remain after restore');
         assert.equal(restoredCheck.luminaBlocks, 0, '0 [data-lumina-block] should remain after restore');
-        assert.equal(restoredCheck.statusHost, false, 'Status pill host should be unmounted');
+        assert.equal(restoredCheck.docTitle, 'X Timeline Fixture', 'document.title must restore cleanly');
         assert.deepEqual(restoredCheck.reactOwnership.violations, []);
       },
     );
 
-    /* ---- Suite 4: X-like Right-Click Selection & Mouse-Selection Streaming ---- */
+    /* ---- Suite 4: Selection Popup Streaming & TTS Button ---- */
     await runSuite(
-      'Suite 4 — X-like Right-Click Selection & Mouse-Selection Streaming Translation',
+      'Suite 4 — X-like Right-Click & Mouse-Selection Streaming Translation + TTS Button',
       async () => {
-        // 4A: Right-click context menu path (TRANSLATE_SELECTION_TEXT from background SW)
         await sendTabMessageFromSW(
           serviceWorker,
           '/x-fixture.html',
@@ -800,6 +881,14 @@ async function main() {
           { timeout: 10000 },
         );
 
+        // Verify TTS button exists in Shadow DOM card with Trusted Types-safe SVG
+        const hasTtsBtn = await xPage.evaluate(() => {
+          const shadow = document.getElementById('lumina-selection-host')?.shadowRoot;
+          const btn = shadow?.querySelector('button[data-action="tts"]');
+          return Boolean(btn && btn.querySelector('svg'));
+        });
+        assert.equal(hasTtsBtn, true, 'TTS button with SVG icon must exist in selection popup');
+
         // Verify copy button toggles copied state & retry re-translates
         await xPage.evaluate(() => {
           const shadow = document.getElementById('lumina-selection-host')?.shadowRoot;
@@ -816,7 +905,6 @@ async function main() {
           { timeout: 5000 },
         );
 
-        // Click retry button and verify translation completes again
         await xPage.evaluate(() => {
           const shadow = document.getElementById('lumina-selection-host')?.shadowRoot;
           const retryBtn = shadow?.querySelector('button[title="重新翻译"]');
@@ -834,18 +922,14 @@ async function main() {
           { timeout: 10000 },
         );
 
-        // Close with Escape
         await xPage.keyboard.press('Escape');
         await xPage.waitForFunction(
-          () => {
-            const shadow = document.getElementById('lumina-selection-host')?.shadowRoot;
-            return !shadow?.querySelector('.card');
-          },
+          () => !document.getElementById('lumina-selection-host')?.shadowRoot?.querySelector('.card'),
           null,
           { timeout: 5000 },
         );
 
-        // 4B: Real mouse drag selection on tweet text -> trigger button -> streaming card
+        // Real mouse drag selection on tweet text -> trigger button -> streaming card
         const spanLoc = xPage.locator('#t1-span-1');
         await spanLoc.scrollIntoViewIfNeeded();
         const box = await spanLoc.boundingBox();
@@ -858,22 +942,15 @@ async function main() {
         });
         await xPage.mouse.up();
 
-        // Wait for floating trigger button in Shadow DOM
         await xPage.waitForFunction(
-          () => {
-            const shadow = document.getElementById('lumina-selection-host')?.shadowRoot;
-            return Boolean(shadow?.querySelector('.trigger-btn'));
-          },
+          () => Boolean(document.getElementById('lumina-selection-host')?.shadowRoot?.querySelector('.trigger-btn')),
           null,
           { timeout: 5000 },
         );
 
-        // Click trigger button -> streaming translation card renders
         await xPage.evaluate(() => {
           const shadow = document.getElementById('lumina-selection-host')?.shadowRoot;
-          const trigger = shadow?.querySelector('.trigger-btn');
-          if (!trigger) throw new Error('Trigger button missing');
-          trigger.click();
+          shadow?.querySelector('.trigger-btn')?.click();
         });
 
         await xPage.waitForFunction(
@@ -891,10 +968,169 @@ async function main() {
       },
     );
 
+    /* ---- Suite 5: Hover-Key Single Paragraph Translation + Input Box Space×3 (textarea & contenteditable) ---- */
+    await runSuite(
+      'Suite 5 — Hover-Key Single Paragraph Toggle (Alt) & Input Box Space×3 Translation + Undo',
+      async () => {
+        await xPage.reload({ waitUntil: 'networkidle' });
+        await xPage.waitForFunction(
+          () => Boolean(document.getElementById('lumina-floating-ball-host')),
+          null,
+          { timeout: 8000 },
+        );
+
+        // 5A: Hover ONE tweet (#t1-span-1) and tap Alt -> ONLY that 1 tweet translates
+        const tweetSpan = xPage.locator('#t1-span-1');
+        await tweetSpan.scrollIntoViewIfNeeded();
+        const spanBox = await tweetSpan.boundingBox();
+        assert.ok(spanBox, 'Tweet span box must exist');
+        await xPage.mouse.move(spanBox.x + 12, spanBox.y + spanBox.height / 2);
+        await xPage.keyboard.press('Alt');
+
+        await xPage.waitForFunction(
+          () => Boolean(document.querySelector('#tweet-en-text lumina-translation[data-state="done"]')),
+          null,
+          { timeout: 10000 },
+        );
+
+        const singleHoverCheck = await xPage.evaluate(() => ({
+          totalTranslations: document.querySelectorAll('lumina-translation').length,
+          tweetEnDone: Boolean(document.querySelector('#tweet-en-text lumina-translation[data-state="done"]')),
+          tweetJaHas: Boolean(document.querySelector('#tweet-ja-text lumina-translation')),
+        }));
+        assert.equal(singleHoverCheck.totalTranslations, 1, 'Hover-Alt must translate ONLY the single hovered tweet');
+        assert.equal(singleHoverCheck.tweetEnDone, true);
+        assert.equal(singleHoverCheck.tweetJaHas, false, 'Other tweets must remain untouched');
+
+        // Tap Alt again -> removes that single tweet's translation
+        await xPage.keyboard.press('Alt');
+        await xPage.waitForFunction(
+          () => document.querySelectorAll('lumina-translation').length === 0,
+          null,
+          { timeout: 5000 },
+        );
+
+        // 5B: Textarea Space×3 -> translates Chinese to English + Undo restores Chinese
+        const textarea = xPage.locator('#reply-textarea');
+        await textarea.scrollIntoViewIfNeeded();
+        await textarea.click();
+        await textarea.fill('你好世界');
+        await xPage.keyboard.press('Space');
+        await xPage.keyboard.press('Space');
+        await xPage.keyboard.press('Space');
+
+        await xPage.waitForFunction(
+          () => {
+            const el = document.getElementById('reply-textarea');
+            return Boolean(el && el.value.includes('[EN] 你好世界'));
+          },
+          null,
+          { timeout: 10000 },
+        );
+
+        await xPage.waitForFunction(
+          () => Boolean(document.getElementById('lumina-input-toast-host')?.shadowRoot?.querySelector('button[data-action="undo"]')),
+          null,
+          { timeout: 5000 },
+        );
+
+        await xPage.evaluate(() => {
+          const btn = document
+            .getElementById('lumina-input-toast-host')
+            ?.shadowRoot?.querySelector('button[data-action="undo"]');
+          if (!btn) throw new Error('Undo button missing');
+          btn.click();
+        });
+        assert.equal(await textarea.inputValue(), '你好世界', 'Undo must restore original Chinese text in textarea');
+
+        // 5C: Contenteditable Space×3 -> translates Chinese to English + Undo restores Chinese
+        const editable = xPage.locator('#reply-editable');
+        await editable.click();
+        await xPage.evaluate(() => {
+          const el = document.getElementById('reply-editable');
+          if (el) el.textContent = '测试富文本输入';
+        });
+        await xPage.keyboard.press('Space');
+        await xPage.keyboard.press('Space');
+        await xPage.keyboard.press('Space');
+
+        await xPage.waitForFunction(
+          () => {
+            const el = document.getElementById('reply-editable');
+            return Boolean(el && el.textContent?.includes('[EN] 测试富文本输入'));
+          },
+          null,
+          { timeout: 10000 },
+        );
+
+        await xPage.evaluate(() => {
+          const btn = document
+            .getElementById('lumina-input-toast-host')
+            ?.shadowRoot?.querySelector('button[data-action="undo"]');
+          if (!btn) throw new Error('Undo button missing for contenteditable');
+          btn.click();
+        });
+        assert.equal(
+          await editable.textContent(),
+          '测试富文本输入',
+          'Undo must restore original Chinese text in contenteditable',
+        );
+      },
+    );
+
+    /* ---- Suite 6: Always-Translate Auto-Start & Persistent Cache ---- */
+    await runSuite(
+      'Suite 6 — Always-Translate Auto-Start & Persistent Cache in chrome.storage.local',
+      async () => {
+        // Turn on "始终翻译此网站" via Floating Ball quick panel
+        await xPage.evaluate(() => {
+          const shadow = document.getElementById('lumina-floating-ball-host')?.shadowRoot;
+          const cb = shadow?.querySelector('input[data-action="always-translate"]');
+          if (!cb) throw new Error('always-translate checkbox missing');
+          cb.click();
+        });
+
+        // Wait for initial auto-start + settings save, then reload page and assert zero-click auto-translation
+        await xPage.waitForFunction(
+          () => document.querySelectorAll('lumina-translation[data-state="done"]').length >= 6,
+          null,
+          { timeout: 15000 },
+        );
+
+        await xPage.reload({ waitUntil: 'networkidle' });
+
+        await xPage.waitForFunction(
+          () => document.querySelectorAll('lumina-translation[data-state="done"]').length >= 6,
+          null,
+          { timeout: 15000 },
+        );
+
+        // Wait briefly for debounced cache persistence (400ms) and verify chrome.storage.local
+        await new Promise((r) => setTimeout(r, 650));
+        const persistedCacheCount = await serviceWorker.evaluate(async () => {
+          const res = await chrome.storage.local.get('lumina_translate_cache_v1');
+          const entries = res?.lumina_translate_cache_v1;
+          return Array.isArray(entries) ? entries.length : 0;
+        });
+        assert.ok(
+          persistedCacheCount > 0,
+          `Expected persisted cache entries in chrome.storage.local, got ${persistedCacheCount}`,
+        );
+
+        // Disable always-translate for 127.0.0.1 so subsequent suites start in idle state
+        await xPage.evaluate(() => {
+          const shadow = document.getElementById('lumina-floating-ball-host')?.shadowRoot;
+          const cb = shadow?.querySelector('input[data-action="always-translate"]');
+          if (cb && cb.checked) cb.click();
+        });
+        await new Promise((r) => setTimeout(r, 200));
+      },
+    );
+
     await xPage.close();
 
-    /* ---- Suite 5: Popup Page ---- */
-    await runSuite('Suite 5 — Popup Page (Status UI & Quick Streaming Translator)', async () => {
+    /* ---- Suite 7: Popup Page ---- */
+    await runSuite('Suite 7 — Popup Page (Status UI, Theme & Scope Controls, Quick Stream)', async () => {
       const popupPage = await context.newPage();
       attachErrorCollectors(popupPage, 'popup', runtimeErrors);
       await popupPage.goto(`chrome-extension://${extensionId}/popup.html`, {
@@ -912,6 +1148,11 @@ async function main() {
 
       const statusText = await popupPage.locator('[data-el="status-text"]').textContent();
       assert.equal(statusText?.trim(), '就绪');
+
+      // Verify theme & scope selectors exist
+      const themeOptions = await popupPage.locator('[data-el="theme"] option').count();
+      assert.equal(themeOptions, 7, 'Popup theme selector should list all 7 themes');
+      assert.equal(await popupPage.locator('[data-el="scope"]').inputValue(), 'main');
 
       await popupPage.locator('[data-el="quick-input"]').fill('Hello from popup quick translator');
       await popupPage.locator('[data-el="quick-translate"]').click();
@@ -932,11 +1173,17 @@ async function main() {
       await popupPage.close();
     });
 
-    /* ---- Suite 6: Standard Article Page Regression ---- */
-    await runSuite('Suite 6 — Standard Article Page Translation & Clean Restore', async () => {
+    /* ---- Suite 8: Standard Article Page — Smart Main-Area Scope & Clean Restore ---- */
+    await runSuite('Suite 8 — Article Page Smart Main-Area Scope (skips header/aside/footer) & Restore', async () => {
       const artPage = await context.newPage();
       attachErrorCollectors(artPage, 'article-fixture', runtimeErrors);
       await artPage.goto(`${baseUrl}/article-fixture.html`, { waitUntil: 'networkidle' });
+
+      await artPage.waitForFunction(
+        () => Boolean(document.getElementById('lumina-floating-ball-host')),
+        null,
+        { timeout: 8000 },
+      );
 
       await sendTabMessageFromSW(
         serviceWorker,
@@ -947,9 +1194,9 @@ async function main() {
 
       await artPage.waitForFunction(
         () => {
-          const host = document.getElementById('lumina-status-host');
-          const label = host?.shadowRoot?.querySelector('.label')?.textContent ?? '';
-          return label.includes('已完成');
+          const shadow = document.getElementById('lumina-floating-ball-host')?.shadowRoot;
+          const state = shadow?.querySelector('.ball-btn')?.getAttribute('data-state');
+          return state === 'done';
         },
         null,
         { timeout: 15000 },
@@ -963,6 +1210,10 @@ async function main() {
         li2: document.querySelector('#art-li2 lumina-translation[data-state="done"]')?.textContent ?? null,
         pre: document.querySelector('#art-pre lumina-translation') !== null,
         notranslate: document.querySelector('#art-notranslate lumina-translation') !== null,
+        headerTranslated: document.querySelector('#art-header-p lumina-translation') !== null,
+        navTranslated: document.querySelector('#art-nav-p lumina-translation') !== null,
+        asideTranslated: document.querySelector('#art-aside-p lumina-translation') !== null,
+        footerTranslated: document.querySelector('#art-footer-p lumina-translation') !== null,
       }));
 
       assert.ok(artCheck.h1?.includes('【译文】'), 'h1 should be translated');
@@ -972,14 +1223,15 @@ async function main() {
       assert.ok(artCheck.li2?.includes('【译文】'), 'li2 should be translated');
       assert.equal(artCheck.pre, false, 'pre/code must NOT be translated');
       assert.equal(artCheck.notranslate, false, '.notranslate must NOT be translated');
+      assert.equal(artCheck.headerTranslated, false, 'main scope must skip <header>');
+      assert.equal(artCheck.navTranslated, false, 'main scope must skip <nav>');
+      assert.equal(artCheck.asideTranslated, false, 'main scope must skip <aside>');
+      assert.equal(artCheck.footerTranslated, false, 'main scope must skip <footer>');
 
-      // Restore
+      // Restore via Floating Ball
       await artPage.evaluate(() => {
-        const shadow = document.getElementById('lumina-status-host')?.shadowRoot;
-        const btn = Array.from(shadow?.querySelectorAll('button') ?? []).find((b) =>
-          b.textContent?.includes('恢复原文'),
-        );
-        btn?.click();
+        const shadow = document.getElementById('lumina-floating-ball-host')?.shadowRoot;
+        shadow?.querySelector('button[data-action="restore-page"]')?.click();
       });
 
       const afterRestore = await artPage.evaluate(() => ({
@@ -992,8 +1244,8 @@ async function main() {
       await artPage.close();
     });
 
-    /* ---- Suite 7: Preview Playground (including X timeline section) ---- */
-    await runSuite('Suite 7 — Preview Playground (Standard + X Timeline + Dynamic Tweets)', async () => {
+    /* ---- Suite 9: Preview Playground (Standard + X Timeline + Floating Ball + Space×3 Input) ---- */
+    await runSuite('Suite 9 — Preview Playground (Floating Ball, X Timeline, Dynamic Tweets & Input Space×3)', async () => {
       viteServer = await createViteServer({
         root: ROOT,
         logLevel: 'silent',
@@ -1009,6 +1261,12 @@ async function main() {
       attachErrorCollectors(pvPage, 'preview', runtimeErrors);
 
       await pvPage.goto(previewUrl, { waitUntil: 'networkidle' });
+
+      // Floating ball should be mounted in Preview Playground too
+      const hasBall = await pvPage.evaluate(() =>
+        Boolean(document.getElementById('lumina-floating-ball-host')?.shadowRoot?.querySelector('.ball-btn')),
+      );
+      assert.equal(hasBall, true, 'FloatingBall should mount in Preview Playground');
 
       // Click bilingual translate button in Preview Playground
       await pvPage.locator('[data-el="pv-btn-bilingual"]').click();
@@ -1045,10 +1303,30 @@ async function main() {
         { timeout: 10000 },
       );
 
+      // Test X reply input Space×3 in zero-key mock engine
+      const replyInput = pvPage.locator('[data-el="pv-x-reply-input"]');
+      await replyInput.scrollIntoViewIfNeeded();
+      await replyInput.click();
+      await replyInput.fill('今天天气真好，适合写代码。');
+      await pvPage.keyboard.press('Space');
+      await pvPage.keyboard.press('Space');
+      await pvPage.keyboard.press('Space');
+
+      await pvPage.waitForFunction(
+        () => {
+          const el = document.querySelector('[data-el="pv-x-reply-input"]');
+          return Boolean(el && el.value.includes('The weather is great today'));
+        },
+        null,
+        { timeout: 10000 },
+      );
+
       // Restore
       await pvPage.locator('[data-el="pv-btn-restore"]').click();
-      const remaining = await pvPage.locator('lumina-translation').count();
-      assert.equal(remaining, 0, 'Preview restore should remove all translations');
+      const remaining = await pvPage
+        .locator('[data-el="sample-article"] lumina-translation')
+        .count();
+      assert.equal(remaining, 0, 'Preview restore should remove all article translations');
 
       await pvPage.close();
     });

@@ -432,12 +432,21 @@ body {
   color: var(--lumina-text-muted);
 }
 
+.lp-domain-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
 .lp-domain-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   cursor: pointer;
   user-select: none;
+  white-space: nowrap;
 }
 
 .lp-domain-toggle input {
@@ -451,6 +460,7 @@ body {
   align-items: center;
   gap: 5px;
   font-size: 11px;
+  flex-shrink: 0;
 }
 
 .lp-status-dot {

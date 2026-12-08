@@ -3,10 +3,14 @@ import '../popup/popup.css';
 import '../options/options.css';
 import './preview.css';
 
+import { FloatingBall } from '../content/floating-ball';
+import { InputTranslator } from '../content/input-translator';
 import { PageTranslator } from '../content/page-translator';
 import { SelectionPopup } from '../content/selection-popup';
 import { mountOptionsApp } from '../options/options-app';
 import { mountPopupApp } from '../popup/popup-app';
+import { TRANSLATION_THEMES } from '../shared/prompts';
+import type { TranslationTheme } from '../shared/types';
 import {
   createPreviewTransport,
   type PreviewEngineMode,
@@ -78,6 +82,7 @@ if (root) {
               </div>
               <div class="pv-url-bar">https://demo.lumina.dev/articles/agentic-web-interfaces</div>
               <div class="pv-browser-actions">
+                <select class="pv-theme-select" data-el="pv-theme-select" title="实时切换译文样式"></select>
                 <button type="button" class="pv-btn primary" data-el="pv-btn-bilingual">沉浸式双语翻译</button>
                 <button type="button" class="pv-btn" data-el="pv-btn-replace">仅译文</button>
                 <button type="button" class="pv-btn" data-el="pv-btn-restore">恢复原文</button>
@@ -85,7 +90,7 @@ if (root) {
             </div>
 
             <div class="pv-tip-banner">
-              <span>💡 提示：直接用鼠标<strong>划选下方任意英文或日文文本</strong>即可触发真实 Shadow DOM 流式划词卡片；点击右上角按钮体验沉浸式双语对照与无损恢复。</span>
+              <span>💡 提示：划选任意英文/日文触发流式卡片（支持 TTS 朗读）；<strong>悬停任意段落/推文按 Alt 单段翻译</strong>；点击右侧悬浮球体验快捷面板。</span>
               <span data-el="pv-engine-hint">当前：内置模拟引擎（无需配置 Key）</span>
             </div>
 
@@ -205,6 +210,18 @@ port.postMessage({ type: 'TRANSLATE_STREAM', requestId: 'req_1', text });</code>
                     </div>
                   </article>
                 </div>
+
+                <div class="pv-x-composer notranslate">
+                  <div class="pv-x-composer-head">
+                    <span>输入框翻译体验（回复此推文）</span>
+                    <span class="pv-x-composer-hint">输入中文后连按 3 次空格，体验输入框实时翻译（支持一键撤销）</span>
+                  </div>
+                  <textarea
+                    class="pv-x-reply-input"
+                    data-el="pv-x-reply-input"
+                    placeholder="试试输入：这个 React 零重排双语翻译太丝滑了，完全不破坏页面布局！然后连按 3 次空格…"
+                  ></textarea>
+                </div>
               </section>
             </article>
           </div>
@@ -235,6 +252,7 @@ port.postMessage({ type: 'TRANSLATE_STREAM', requestId: 'req_1', text });</code>
   );
   const engineHint = root.querySelector<HTMLSpanElement>('[data-el="pv-engine-hint"]')!;
   const sampleArticle = root.querySelector<HTMLElement>('[data-el="sample-article"]')!;
+  const themeSelect = root.querySelector<HTMLSelectElement>('[data-el="pv-theme-select"]')!;
   const btnBilingual = root.querySelector<HTMLButtonElement>('[data-el="pv-btn-bilingual"]')!;
   const btnReplace = root.querySelector<HTMLButtonElement>('[data-el="pv-btn-replace"]')!;
   const btnRestore = root.querySelector<HTMLButtonElement>('[data-el="pv-btn-restore"]')!;
@@ -243,6 +261,13 @@ port.postMessage({ type: 'TRANSLATE_STREAM', requestId: 'req_1', text });</code>
   const popupMount = root.querySelector<HTMLElement>('[data-el="popup-mount"]')!;
   const optionsMount = root.querySelector<HTMLElement>('[data-el="options-mount"]')!;
   let dynamicTweetCursor = 0;
+
+  for (const theme of TRANSLATION_THEMES) {
+    const opt = document.createElement('option');
+    opt.value = theme.id;
+    opt.textContent = `样式：${theme.label}`;
+    themeSelect.appendChild(opt);
+  }
 
   function switchTab(next: PreviewTab): void {
     for (const tab of tabs) {
@@ -258,20 +283,38 @@ port.postMessage({ type: 'TRANSLATE_STREAM', requestId: 'req_1', text });</code>
     }
   }
 
+  let floatingBall: FloatingBall | null = null;
+
   const controller = createPreviewTransport({
     onOpenOptionsTab: () => switchTab('options'),
+    onSettingsChanged: (updated) => {
+      themeSelect.value = updated.translationTheme;
+      pageTranslator.applySettings(updated);
+      floatingBall?.updateSettings(updated);
+    },
   });
+
+  themeSelect.value = controller.getSettingsSync().translationTheme;
 
   const pageTranslator = new PageTranslator({
     root: sampleArticle,
     domain: 'demo.lumina.dev',
     transport: controller.transport,
     getSettings: controller.getSettingsSync,
-    onStatusChange: () => {
+    showLegacyStatusPill: false,
+    onStatusChange: (status) => {
+      floatingBall?.updateStatus(status);
       void popupHandle.refresh();
     },
   });
   controller.attachPageTranslator(pageTranslator);
+
+  floatingBall = new FloatingBall({
+    pageTranslator,
+    transport: controller.transport,
+    getSettings: controller.getSettingsSync,
+    domain: 'demo.lumina.dev',
+  });
 
   // Real Shadow DOM SelectionPopup scoped to the simulated article
   new SelectionPopup({
@@ -279,6 +322,20 @@ port.postMessage({ type: 'TRANSLATE_STREAM', requestId: 'req_1', text });</code>
     domain: 'demo.lumina.dev',
     transport: controller.transport,
     getSettings: controller.getSettingsSync,
+  });
+
+  // Real InputTranslator scoped to the simulated article (including X reply composer)
+  new InputTranslator({
+    scopeRoot: sampleArticle,
+    domain: 'demo.lumina.dev',
+    transport: controller.transport,
+    getSettings: controller.getSettingsSync,
+  });
+
+  themeSelect.addEventListener('change', () => {
+    const nextTheme = themeSelect.value as TranslationTheme;
+    pageTranslator.setTheme(nextTheme);
+    void controller.transport.saveSettings({ translationTheme: nextTheme });
   });
 
   const popupHandle = mountPopupApp(popupMount, controller.transport, {

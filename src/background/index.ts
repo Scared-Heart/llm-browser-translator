@@ -6,6 +6,8 @@ import {
   translateText,
 } from '../shared/llm-client';
 import {
+  isDomainAlwaysTranslated,
+  isDomainBlocked,
   loadSettings,
   sanitizeSettings,
   saveSettings,
@@ -25,8 +27,60 @@ import {
 
 const MENU_TRANSLATE_SELECTION = 'translate-selection';
 const MENU_TOGGLE_PAGE_TRANSLATE = 'toggle-page-translate';
+const CACHE_STORAGE_KEY = 'lumina_translate_cache_v1';
+const CACHE_PERSIST_DEBOUNCE_MS = 400;
 
 const translationCache = new TranslationLRUCache(600);
+let cacheHydrated = false;
+let cacheHydratePromise: Promise<void> | null = null;
+let cachePersistTimer: ReturnType<typeof setTimeout> | null = null;
+
+async function ensureCacheHydrated(): Promise<void> {
+  if (cacheHydrated) return;
+  if (!cacheHydratePromise) {
+    cacheHydratePromise = (async () => {
+      try {
+        if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+          const stored = await chrome.storage.local.get(CACHE_STORAGE_KEY);
+          const entries = stored?.[CACHE_STORAGE_KEY];
+          if (entries) {
+            translationCache.hydrate(entries);
+          }
+        }
+      } catch {
+        // Ignore storage read errors
+      } finally {
+        cacheHydrated = true;
+      }
+    })();
+  }
+  await cacheHydratePromise;
+}
+
+function scheduleCachePersist(): void {
+  if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
+  if (cachePersistTimer !== null) {
+    clearTimeout(cachePersistTimer);
+  }
+  cachePersistTimer = setTimeout(() => {
+    cachePersistTimer = null;
+    void chrome.storage.local
+      .set({ [CACHE_STORAGE_KEY]: translationCache.serialize(600) })
+      .catch(() => {});
+  }, CACHE_PERSIST_DEBOUNCE_MS);
+}
+
+async function clearPersistedCache(): Promise<void> {
+  if (cachePersistTimer !== null) {
+    clearTimeout(cachePersistTimer);
+    cachePersistTimer = null;
+  }
+  translationCache.clear();
+  cacheHydrated = true;
+  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+    await chrome.storage.local.remove(CACHE_STORAGE_KEY).catch(() => {});
+  }
+}
 
 function getCacheKeyFor(
   settings: ExtensionSettings,
@@ -135,11 +189,12 @@ async function handleRuntimeRequest(
     }
 
     case 'CLEAR_CACHE': {
-      translationCache.clear();
+      await clearPersistedCache();
       return { cleared: true };
     }
 
     case 'GET_CACHE_STATS': {
+      await ensureCacheHydrated();
       return translationCache.stats();
     }
 
@@ -157,8 +212,10 @@ async function handleRuntimeRequest(
     }
 
     case 'TRANSLATE_TEXT': {
+      await ensureCacheHydrated();
       const settings = await loadSettings();
-      const { text, targetLang, style, bypassCache } = request.payload;
+      const { text, targetLang, style, pageContext, bypassCache } =
+        request.payload;
       const cacheKey = getCacheKeyFor(settings, text, targetLang, style);
       if (!bypassCache) {
         const cached = translationCache.get(cacheKey);
@@ -170,16 +227,20 @@ async function handleRuntimeRequest(
         text,
         targetLang,
         style,
+        pageContext,
       });
       if (result.translation) {
         translationCache.set(cacheKey, result.translation);
+        scheduleCachePersist();
       }
       return { translation: result.translation, fromCache: false };
     }
 
     case 'TRANSLATE_BATCH': {
+      await ensureCacheHydrated();
       const settings = await loadSettings();
-      const { texts, targetLang, style, bypassCache } = request.payload;
+      const { texts, targetLang, style, pageContext, bypassCache } =
+        request.payload;
       const output = new Array<string>(texts.length);
       const uncachedIndices: number[] = [];
       const uncachedTexts: string[] = [];
@@ -206,7 +267,9 @@ async function handleRuntimeRequest(
         const batchResult = await translateBatch(settings, uncachedTexts, {
           targetLang,
           style,
+          pageContext,
         });
+        let cachedAny = false;
         for (let j = 0; j < uncachedIndices.length; j++) {
           const origIdx = uncachedIndices[j];
           const translated = batchResult.translations[j] ?? '';
@@ -219,7 +282,11 @@ async function handleRuntimeRequest(
               style,
             );
             translationCache.set(key, translated);
+            cachedAny = true;
           }
+        }
+        if (cachedAny) {
+          scheduleCachePersist();
         }
       }
 
@@ -276,7 +343,12 @@ async function handleRuntimeRequest(
           total: 0,
           failed: 0,
           domain,
-          excluded: false,
+          excluded: isDomainBlocked(domain, settings.domainBlocklist),
+          alwaysTranslate: isDomainAlwaysTranslated(
+            domain,
+            settings.alwaysTranslateDomains,
+          ),
+          translationTheme: settings.translationTheme,
         } satisfies PageTranslationStatus;
       }
     }
@@ -347,12 +419,14 @@ chrome.runtime.onConnect.addListener((port) => {
     }
 
     if (message.type === 'TRANSLATE_STREAM') {
-      const { requestId, text, targetLang, style, bypassCache } = message;
+      const { requestId, text, targetLang, style, pageContext, bypassCache } =
+        message;
       const controller = new AbortController();
       controllers.set(requestId, controller);
 
       (async () => {
         try {
+          await ensureCacheHydrated();
           const settings = await loadSettings();
           const cacheKey = getCacheKeyFor(settings, text, targetLang, style);
           if (!bypassCache) {
@@ -378,6 +452,7 @@ chrome.runtime.onConnect.addListener((port) => {
             text,
             targetLang,
             style,
+            pageContext,
             signal: controller.signal,
             onDelta: (delta, fullText) => {
               safePost({ type: 'DELTA', requestId, delta, fullText });
@@ -386,6 +461,7 @@ chrome.runtime.onConnect.addListener((port) => {
 
           if (result.translation) {
             translationCache.set(cacheKey, result.translation);
+            scheduleCachePersist();
           }
 
           safePost({

@@ -25,22 +25,109 @@ lumina-translation {
   padding: 0.28em 0 0.28em 0.72em;
   border-left: 2.5px solid rgba(99, 102, 241, 0.72);
   color: inherit;
-  opacity: 0.88;
+  opacity: 0.9;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   font-size: 0.96em;
   line-height: 1.65;
   font-weight: 400;
   letter-spacing: 0.01em;
   border-radius: 0 4px 4px 0;
-  transition: opacity 0.2s ease, border-color 0.2s ease;
+  transition: opacity 0.2s ease, border-color 0.2s ease, filter 0.2s ease, background-color 0.2s ease;
   word-break: break-word;
 }
 
+/* Theme 1: left-border (default) */
+lumina-translation[data-theme="left-border"] {
+  padding: 0.28em 0 0.28em 0.72em;
+  border: none;
+  border-left: 2.5px solid rgba(99, 102, 241, 0.72);
+  background: transparent;
+  border-radius: 0 4px 4px 0;
+  opacity: 0.9;
+}
+
+/* Theme 2: underline (Immersive Translate signature dashed underline) */
+lumina-translation[data-theme="underline"] {
+  padding: 0.14em 0;
+  border: none;
+  background: transparent;
+  border-radius: 0;
+  opacity: 0.92;
+  text-decoration-line: underline;
+  text-decoration-style: dashed;
+  text-decoration-color: rgba(99, 102, 241, 0.55);
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1.5px;
+}
+
+/* Theme 3: weakened (quiet muted blend) */
+lumina-translation[data-theme="weakened"] {
+  padding: 0.12em 0;
+  border: none;
+  background: transparent;
+  border-radius: 0;
+  opacity: 0.72;
+}
+
+/* Theme 4: highlight (soft translucent indigo tint) */
+lumina-translation[data-theme="highlight"] {
+  padding: 0.36em 0.68em;
+  border: none;
+  background: rgba(99, 102, 241, 0.08);
+  border-radius: 6px;
+  opacity: 0.95;
+}
+
+/* Theme 5: paper (elevated hairline card) */
+lumina-translation[data-theme="paper"] {
+  padding: 0.42em 0.75em;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(148, 163, 184, 0.09);
+  border-radius: 8px;
+  opacity: 0.95;
+}
+
+/* Theme 6: mask (language-learning blur mode) */
+lumina-translation[data-theme="mask"] {
+  padding: 0.28em 0.55em;
+  border: none;
+  background: rgba(99, 102, 241, 0.05);
+  border-radius: 6px;
+  filter: blur(5px);
+  opacity: 0.72;
+  cursor: pointer;
+  transition: filter 0.2s ease, opacity 0.2s ease;
+}
+
+lumina-translation[data-theme="mask"]:hover,
+lumina-translation[data-theme="mask"][data-revealed="true"],
+lumina-translation[data-theme="mask"][data-state="loading"],
+lumina-translation[data-theme="mask"][data-state="error"] {
+  filter: none;
+  opacity: 1;
+}
+
+/* Theme 7: minimal (pure typography) */
+lumina-translation[data-theme="minimal"] {
+  padding: 0.1em 0;
+  border: none;
+  background: transparent;
+  border-radius: 0;
+  opacity: 0.92;
+}
+
+/* Replace mode cleanly overrides all bilingual theme decorations */
 [data-lumina-block="true"][data-lumina-mode="replace"] > lumina-translation {
   margin-top: 0;
   padding: 0;
+  border: none;
   border-left: none;
-  opacity: 1;
+  border-radius: 0;
+  background: transparent;
+  text-decoration: none;
+  filter: none !important;
+  opacity: 1 !important;
+  cursor: inherit;
   font-size: var(--lumina-fs, 15px) !important;
   line-height: var(--lumina-lh, 1.6) !important;
   color: var(--lumina-color, inherit) !important;
@@ -77,13 +164,15 @@ lumina-translation .lumina-shimmer {
 }
 
 lumina-translation[data-state="error"] {
-  border-left-color: rgba(239, 68, 68, 0.7);
+  border-left: 2.5px solid rgba(239, 68, 68, 0.7);
+  padding-left: 0.72em;
   color: #dc2626;
   font-size: 0.85em;
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  text-decoration: none;
 }
 
 lumina-translation .lumina-retry-btn {
@@ -106,8 +195,22 @@ lumina-translation .lumina-retry-btn:hover {
 }
 
 @media (prefers-color-scheme: dark) {
-  lumina-translation {
+  lumina-translation,
+  lumina-translation[data-theme="left-border"] {
     border-left-color: rgba(129, 140, 248, 0.78);
+  }
+  lumina-translation[data-theme="underline"] {
+    text-decoration-color: rgba(129, 140, 248, 0.65);
+  }
+  lumina-translation[data-theme="highlight"] {
+    background: rgba(129, 140, 248, 0.14);
+  }
+  lumina-translation[data-theme="paper"] {
+    background: rgba(148, 163, 184, 0.12);
+    border-color: rgba(148, 163, 184, 0.28);
+  }
+  lumina-translation[data-theme="mask"] {
+    background: rgba(129, 140, 248, 0.08);
   }
   lumina-translation[data-state="error"] {
     color: #f87171;

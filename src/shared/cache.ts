@@ -1,4 +1,11 @@
-import type { CacheEntry, CacheKeyParams, CacheStats } from './types';
+import type {
+  CacheEntry,
+  CacheKeyParams,
+  CacheStats,
+  SerializedCacheEntry,
+} from './types';
+
+export const DEFAULT_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 /** Fast deterministic FNV-1a 32-bit hash for compact cache key isolation */
 export function hashString(input: string): string {
@@ -94,5 +101,54 @@ export class TranslationLRUCache {
       hits: this.hits,
       misses: this.misses,
     };
+  }
+
+  /** Serializes LRU entries in oldest-to-newest order (bounded to maxEntries). */
+  serialize(maxEntries = this.maxSize): SerializedCacheEntry[] {
+    const limit = Math.max(1, Math.min(maxEntries, this.maxSize));
+    const entries = Array.from(this.store.entries());
+    const sliced = entries.length > limit ? entries.slice(entries.length - limit) : entries;
+    return sliced.map(([key, entry]) => [
+      key,
+      { translation: entry.translation, createdAt: entry.createdAt },
+    ]);
+  }
+
+  /** Hydrates previously serialized entries, pruning invalid or expired ones. */
+  hydrate(
+    entries: unknown,
+    ttlMs = DEFAULT_CACHE_TTL_MS,
+    now = Date.now(),
+  ): number {
+    if (!Array.isArray(entries)) return 0;
+    let loaded = 0;
+
+    for (const item of entries) {
+      if (!Array.isArray(item) || item.length !== 2) continue;
+      const [key, entry] = item as [unknown, unknown];
+      if (typeof key !== 'string' || !key) continue;
+      if (!entry || typeof entry !== 'object') continue;
+
+      const rec = entry as Partial<CacheEntry>;
+      if (typeof rec.translation !== 'string' || !rec.translation) continue;
+      const createdAt =
+        typeof rec.createdAt === 'number' && Number.isFinite(rec.createdAt)
+          ? rec.createdAt
+          : now;
+      if (ttlMs > 0 && now - createdAt > ttlMs) continue;
+
+      if (this.store.has(key)) {
+        this.store.delete(key);
+      } else if (this.store.size >= this.maxSize) {
+        const oldestKey = this.store.keys().next().value;
+        if (oldestKey !== undefined) {
+          this.store.delete(oldestKey);
+        }
+      }
+      this.store.set(key, { translation: rec.translation, createdAt });
+      loaded++;
+    }
+
+    return loaded;
   }
 }

@@ -1,4 +1,4 @@
-import { parseGlossary, STYLE_LIST } from '../shared/prompts';
+import { parseGlossary, STYLE_LIST, TRANSLATION_THEMES } from '../shared/prompts';
 import {
   getProviderPreset,
   PROVIDER_LIST,
@@ -14,10 +14,14 @@ import type { LuminaTransport } from '../shared/transport';
 import type {
   DisplayMode,
   ExtensionSettings,
+  HoverTranslateKey,
+  InputTranslateMode,
   ProviderId,
   SelectionTriggerMode,
   TargetLanguageCode,
+  TranslationScope,
   TranslationStyle,
+  TranslationTheme,
 } from '../shared/types';
 
 export interface OptionsAppHandle {
@@ -151,6 +155,83 @@ export function mountOptionsApp(
 
           <div class="lo-card">
             <div class="lo-card-head">
+              <h2 class="lo-card-title">双语译文排版样式</h2>
+              <p class="lo-card-desc">选择最贴合阅读习惯的双语对照视觉风格，切换后所有已翻译网页即时生效。</p>
+            </div>
+            <div class="lo-theme-pills" data-el="theme-pills"></div>
+            <div class="lo-theme-preview-box">
+              <p class="lo-theme-preview-orig">
+                Great translation interfaces feel almost invisible—illuminating meaning without breaking layout rhythm.
+                <lumina-translation data-lumina-owned="true" data-state="done" data-theme="left-border" data-el="theme-preview-tr">真正优秀的翻译界面近乎“隐形”——在不破坏页面排版节奏的前提下，精准照亮文字背后的含义。</lumina-translation>
+              </p>
+              <div class="lo-theme-preview-hint" data-el="theme-preview-hint">经典靛蓝左侧竖条，层次分明</div>
+            </div>
+          </div>
+
+          <div class="lo-card">
+            <div class="lo-card-head">
+              <h2 class="lo-card-title">沉浸式交互增强</h2>
+              <p class="lo-card-desc">配置页面右侧悬浮球、悬停快捷键单段翻译、输入框连按三空格翻译与智能主内容识别。</p>
+            </div>
+
+            <label class="lo-switch-row">
+              <div class="lo-switch-meta">
+                <span class="lo-label">显示页面右侧悬浮球</span>
+                <span class="lo-sub-label">贴边轻柔停靠，点击一键翻译，悬停快速切换模式、样式与网站规则，可上下拖动</span>
+              </div>
+              <input type="checkbox" data-el="show-floating-ball" />
+            </label>
+
+            <div class="lo-grid-2">
+              <label class="lo-field">
+                <span class="lo-label">悬停快捷键单段翻译</span>
+                <select class="lo-select" data-el="hover-key">
+                  <option value="Alt">Alt / Option 键（推荐）</option>
+                  <option value="Control">Control 键</option>
+                  <option value="Shift">Shift 键</option>
+                  <option value="off">关闭</option>
+                </select>
+                <span class="lo-sub-label">鼠标悬停段落或推文时轻按一次即可单段翻译/撤销。</span>
+              </label>
+
+              <label class="lo-field">
+                <span class="lo-label">网页翻译范围</span>
+                <select class="lo-select" data-el="translation-scope">
+                  <option value="main">智能主内容区域（跳过导航与侧栏）</option>
+                  <option value="full">整页翻译（翻译全部可见文本）</option>
+                </select>
+                <span class="lo-sub-label">智能模式在未识别到主区域时会自动回退整页。</span>
+              </label>
+            </div>
+
+            <div class="lo-grid-2">
+              <label class="lo-field">
+                <span class="lo-label">输入框翻译触发</span>
+                <select class="lo-select" data-el="input-mode">
+                  <option value="triple-space">连按 3 次空格即时翻译</option>
+                  <option value="off">关闭输入框翻译</option>
+                </select>
+                <span class="lo-sub-label">在搜索框、评论框或推文回复框连按 3 次空格自动替换为译文并支持撤销。</span>
+              </label>
+
+              <label class="lo-field">
+                <span class="lo-label">输入框翻译目标语言</span>
+                <select class="lo-select" data-el="input-target-lang"></select>
+                <span class="lo-sub-label">常用于中文输入直接转为英文或日语发送。</span>
+              </label>
+            </div>
+
+            <label class="lo-switch-row">
+              <div class="lo-switch-meta">
+                <span class="lo-label">同步翻译网页标题</span>
+                <span class="lo-sub-label">开启全文翻译时同步在浏览器标签栏追加译文标题，恢复原文时自动还原</span>
+              </div>
+              <input type="checkbox" data-el="translate-page-title" />
+            </label>
+          </div>
+
+          <div class="lo-card">
+            <div class="lo-card-head">
               <h2 class="lo-card-title">翻译风格与自定义 Prompt</h2>
               <p class="lo-card-desc">选择内置翻译风格，或切换到「自定义 Prompt」完全掌控提示词模板。</p>
             </div>
@@ -213,6 +294,18 @@ export function mountOptionsApp(
                 <span class="lo-sub-label">范围 1 ~ 12，合并短段落可显著降低请求次数与成本。</span>
               </div>
             </div>
+          </div>
+
+          <div class="lo-card">
+            <div class="lo-card-head">
+              <h2 class="lo-card-title">始终自动翻译网站（Always Translate）</h2>
+              <p class="lo-card-desc">每行一个域名或通配符（如 <code>x.com</code>、<code>*.nytimes.com</code>），打开这些网站时将自动开启沉浸式翻译。</p>
+            </div>
+            <textarea
+              class="lo-textarea"
+              data-el="always-domains-input"
+              placeholder="x.com&#10;news.ycombinator.com&#10;*.medium.com"
+            ></textarea>
           </div>
 
           <div class="lo-card">
@@ -291,6 +384,23 @@ export function mountOptionsApp(
   const selModeBtns = Array.from(
     container.querySelectorAll<HTMLButtonElement>('[data-sel-mode]'),
   );
+  const themePillsContainer = q<HTMLDivElement>('[data-el="theme-pills"]');
+  const themePreviewTr = q<HTMLElement>('[data-el="theme-preview-tr"]');
+  const themePreviewHint = q<HTMLDivElement>('[data-el="theme-preview-hint"]');
+  const showFloatingBallCheckbox = q<HTMLInputElement>(
+    '[data-el="show-floating-ball"]',
+  );
+  const hoverKeySelect = q<HTMLSelectElement>('[data-el="hover-key"]');
+  const translationScopeSelect = q<HTMLSelectElement>(
+    '[data-el="translation-scope"]',
+  );
+  const inputModeSelect = q<HTMLSelectElement>('[data-el="input-mode"]');
+  const inputTargetLangSelect = q<HTMLSelectElement>(
+    '[data-el="input-target-lang"]',
+  );
+  const translateTitleCheckbox = q<HTMLInputElement>(
+    '[data-el="translate-page-title"]',
+  );
   const styleSelect = q<HTMLSelectElement>('[data-el="style-select"]');
   const styleDesc = q<HTMLSpanElement>('[data-el="style-desc"]');
   const customPromptInput = q<HTMLTextAreaElement>('[data-el="custom-prompt"]');
@@ -301,6 +411,9 @@ export function mountOptionsApp(
   const concurrencyVal = q<HTMLSpanElement>('[data-el="concurrency-val"]');
   const batchRange = q<HTMLInputElement>('[data-el="batch-range"]');
   const batchVal = q<HTMLSpanElement>('[data-el="batch-val"]');
+  const alwaysDomainsInput = q<HTMLTextAreaElement>(
+    '[data-el="always-domains-input"]',
+  );
   const blocklistInput = q<HTMLTextAreaElement>('[data-el="blocklist-input"]');
   const cacheStatsEl = q<HTMLDivElement>('[data-el="cache-stats"]');
   const clearCacheBtn = q<HTMLButtonElement>('[data-el="clear-cache-btn"]');
@@ -315,6 +428,11 @@ export function mountOptionsApp(
     opt.value = lang.code;
     opt.textContent = `${lang.label} (${lang.code})`;
     targetLangSelect.appendChild(opt);
+
+    const opt2 = document.createElement('option');
+    opt2.value = lang.code;
+    opt2.textContent = `${lang.label} (${lang.code})`;
+    inputTargetLangSelect.appendChild(opt2);
   }
 
   for (const st of STYLE_LIST) {
@@ -322,6 +440,49 @@ export function mountOptionsApp(
     opt.value = st.id;
     opt.textContent = st.label;
     styleSelect.appendChild(opt);
+  }
+
+  const themePillBtns: HTMLButtonElement[] = [];
+  for (const theme of TRANSLATION_THEMES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'lo-theme-pill';
+    btn.dataset.themePill = theme.id;
+    btn.textContent = theme.label;
+    btn.title = theme.description;
+    btn.addEventListener('click', () => {
+      draft.translationTheme = theme.id as TranslationTheme;
+      renderThemePreview();
+      markDirty();
+    });
+    themePillsContainer.appendChild(btn);
+    themePillBtns.push(btn);
+  }
+
+  themePreviewTr.addEventListener('click', () => {
+    if (themePreviewTr.getAttribute('data-theme') !== 'mask') return;
+    const revealed = themePreviewTr.getAttribute('data-revealed') === 'true';
+    if (revealed) {
+      themePreviewTr.removeAttribute('data-revealed');
+    } else {
+      themePreviewTr.setAttribute('data-revealed', 'true');
+    }
+  });
+
+  function renderThemePreview(): void {
+    const activeTheme = draft.translationTheme;
+    for (const btn of themePillBtns) {
+      btn.classList.toggle('active', btn.dataset.themePill === activeTheme);
+    }
+    themePreviewTr.setAttribute('data-theme', activeTheme);
+    if (activeTheme !== 'mask') {
+      themePreviewTr.removeAttribute('data-revealed');
+    }
+    const def = TRANSLATION_THEMES.find((t) => t.id === activeTheme);
+    themePreviewHint.textContent =
+      activeTheme === 'mask'
+        ? `${def?.description ?? ''}（将鼠标移到上方模糊译文或点击即可清晰显示）`
+        : def?.description ?? '';
   }
 
   function showToast(message: string, isError = false): void {
@@ -422,6 +583,14 @@ export function mountOptionsApp(
       btn.classList.toggle('active', btn.dataset.selMode === draft.selectionMode);
     }
 
+    renderThemePreview();
+    showFloatingBallCheckbox.checked = draft.showFloatingBall;
+    hoverKeySelect.value = draft.hoverTranslateKey;
+    translationScopeSelect.value = draft.translationScope;
+    inputModeSelect.value = draft.inputTranslateMode;
+    inputTargetLangSelect.value = draft.inputTargetLang;
+    translateTitleCheckbox.checked = draft.translatePageTitle;
+
     styleSelect.value = draft.style;
     const styleObj = STYLE_LIST.find((s) => s.id === draft.style);
     styleDesc.textContent = styleObj?.description ?? '';
@@ -434,6 +603,7 @@ export function mountOptionsApp(
     concurrencyVal.textContent = String(draft.concurrency);
     batchRange.value = String(draft.batchSize);
     batchVal.textContent = String(draft.batchSize);
+    alwaysDomainsInput.value = draft.alwaysTranslateDomains.join('\n');
     blocklistInput.value = draft.domainBlocklist.join('\n');
   }
 
@@ -521,6 +691,36 @@ export function mountOptionsApp(
     });
   }
 
+  showFloatingBallCheckbox.addEventListener('change', () => {
+    draft.showFloatingBall = showFloatingBallCheckbox.checked;
+    markDirty();
+  });
+
+  hoverKeySelect.addEventListener('change', () => {
+    draft.hoverTranslateKey = hoverKeySelect.value as HoverTranslateKey;
+    markDirty();
+  });
+
+  translationScopeSelect.addEventListener('change', () => {
+    draft.translationScope = translationScopeSelect.value as TranslationScope;
+    markDirty();
+  });
+
+  inputModeSelect.addEventListener('change', () => {
+    draft.inputTranslateMode = inputModeSelect.value as InputTranslateMode;
+    markDirty();
+  });
+
+  inputTargetLangSelect.addEventListener('change', () => {
+    draft.inputTargetLang = inputTargetLangSelect.value as TargetLanguageCode;
+    markDirty();
+  });
+
+  translateTitleCheckbox.addEventListener('change', () => {
+    draft.translatePageTitle = translateTitleCheckbox.checked;
+    markDirty();
+  });
+
   styleSelect.addEventListener('change', () => {
     draft.style = styleSelect.value as TranslationStyle;
     const styleObj = STYLE_LIST.find((s) => s.id === draft.style);
@@ -551,6 +751,13 @@ export function mountOptionsApp(
     markDirty();
   });
 
+  alwaysDomainsInput.addEventListener('input', () => {
+    draft.alwaysTranslateDomains = sanitizeDomainList(
+      alwaysDomainsInput.value.split(/\r?\n/),
+    );
+    markDirty();
+  });
+
   blocklistInput.addEventListener('input', () => {
     draft.domainBlocklist = sanitizeDomainList(blocklistInput.value.split(/\r?\n/));
     markDirty();
@@ -560,6 +767,9 @@ export function mountOptionsApp(
   saveBtn.addEventListener('click', async () => {
     saveBtn.disabled = true;
     try {
+      draft.alwaysTranslateDomains = sanitizeDomainList(
+        alwaysDomainsInput.value.split(/\r?\n/),
+      );
       draft.domainBlocklist = sanitizeDomainList(
         blocklistInput.value.split(/\r?\n/),
       );

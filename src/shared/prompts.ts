@@ -1,5 +1,54 @@
 import { getLanguageOption } from './providers';
-import type { GlossaryEntry, TargetLanguageCode, TranslationStyle } from './types';
+import type {
+  GlossaryEntry,
+  TargetLanguageCode,
+  TranslationStyle,
+  TranslationTheme,
+} from './types';
+
+export interface TranslationThemeDefinition {
+  id: TranslationTheme;
+  label: string;
+  description: string;
+}
+
+export const TRANSLATION_THEMES: TranslationThemeDefinition[] = [
+  {
+    id: 'left-border',
+    label: '竖线引用',
+    description: '经典靛蓝左侧竖条，层次分明',
+  },
+  {
+    id: 'underline',
+    label: '虚线下划线',
+    description: '沉浸式经典虚线底边，清爽低干扰',
+  },
+  {
+    id: 'weakened',
+    label: '弱化柔光',
+    description: '柔和降噪透明度，静谧融于正文',
+  },
+  {
+    id: 'highlight',
+    label: '微光高亮',
+    description: '淡彩高亮底纹，一眼聚焦译文',
+  },
+  {
+    id: 'paper',
+    label: '卡片纸感',
+    description: '浅灰细边框卡片，适合技术文档与长文',
+  },
+  {
+    id: 'mask',
+    label: '模糊学习',
+    description: '默认高斯模糊，悬停或点击后清晰显示',
+  },
+  {
+    id: 'minimal',
+    label: '极简纯文本',
+    description: '零边框零底色，纯排版无缝衔接',
+  },
+];
 
 export interface StyleDefinition {
   id: TranslationStyle;
@@ -112,16 +161,26 @@ export interface PromptPair {
   user: string;
 }
 
+function formatPageContextLine(pageContext?: string): string {
+  if (!pageContext) return '';
+  const cleaned = pageContext.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return '';
+  const capped = cleaned.length > 160 ? `${cleaned.slice(0, 157)}...` : cleaned;
+  return `Page context (for terminology and tone disambiguation only; do not translate this line): ${capped}`;
+}
+
 export function buildSinglePrompt(params: {
   text: string;
   targetLang: TargetLanguageCode;
   style: TranslationStyle;
   customPrompt?: string;
   glossary?: string;
+  pageContext?: string;
 }): PromptPair {
   const lang = getLanguageOption(params.targetLang);
   const langDisplay = `${lang.label} (${lang.englishName})`;
   const glossaryBlock = formatGlossaryBlock(params.glossary ?? '');
+  const contextLine = formatPageContextLine(params.pageContext);
 
   if (params.style === 'custom') {
     const template = (params.customPrompt ?? '').trim() || DEFAULT_CUSTOM_PROMPT;
@@ -133,9 +192,12 @@ export function buildSinglePrompt(params: {
       .trim();
 
     if (hasTextPlaceholder) {
+      const sysParts = [
+        'You are Lumina Translate, a precise translator. Follow the instructions and output ONLY the final translation without markdown fences or commentary.',
+      ];
+      if (contextLine) sysParts.push(contextLine);
       return {
-        system:
-          'You are Lumina Translate, a precise translator. Follow the instructions and output ONLY the final translation without markdown fences or commentary.',
+        system: sysParts.join('\n'),
         user: template
           .replaceAll('{{targetLang}}', langDisplay)
           .replaceAll('{{glossary}}', glossaryBlock)
@@ -144,7 +206,7 @@ export function buildSinglePrompt(params: {
     }
 
     return {
-      system: renderedSystem,
+      system: contextLine ? `${renderedSystem}\n${contextLine}` : renderedSystem,
       user: params.text,
     };
   }
@@ -158,6 +220,9 @@ export function buildSinglePrompt(params: {
     '2. Preserve inline formatting cues, numbers, URLs, and paragraph line breaks where appropriate.',
     '3. If the input is already in the target language, polish minimally or return it as-is.',
   ];
+  if (contextLine) {
+    systemParts.push(contextLine);
+  }
   if (glossaryBlock) {
     systemParts.push(glossaryBlock);
   }
@@ -174,10 +239,12 @@ export function buildBatchPrompt(params: {
   style: TranslationStyle;
   customPrompt?: string;
   glossary?: string;
+  pageContext?: string;
 }): PromptPair {
   const lang = getLanguageOption(params.targetLang);
   const langDisplay = `${lang.label} (${lang.englishName})`;
   const glossaryBlock = formatGlossaryBlock(params.glossary ?? '');
+  const contextLine = formatPageContextLine(params.pageContext);
 
   const styleInstruction =
     params.style === 'custom'
@@ -196,6 +263,9 @@ export function buildBatchPrompt(params: {
     '- Return EVERY segment translated in the exact same <seg id="i">translated text</seg> format, preserving every id and count.',
     '- Do NOT merge, skip, reorder, or add extra commentary outside the <seg> tags.',
   ];
+  if (contextLine) {
+    systemParts.push(contextLine);
+  }
   if (glossaryBlock) {
     systemParts.push(glossaryBlock);
   }

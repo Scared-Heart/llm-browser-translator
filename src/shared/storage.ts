@@ -3,11 +3,15 @@ import { createDefaultProfiles, getProviderPreset, PROVIDER_PRESETS } from './pr
 import type {
   DisplayMode,
   ExtensionSettings,
+  HoverTranslateKey,
+  InputTranslateMode,
   ProviderId,
   ProviderProfile,
   SelectionTriggerMode,
   TargetLanguageCode,
+  TranslationScope,
   TranslationStyle,
+  TranslationTheme,
 } from './types';
 
 export const SETTINGS_STORAGE_KEY = 'lumina_translate_settings_v1';
@@ -29,6 +33,23 @@ const VALID_SELECTION_MODES = new Set<SelectionTriggerMode>([
   'auto',
   'off',
 ]);
+const VALID_THEMES = new Set<TranslationTheme>([
+  'left-border',
+  'underline',
+  'weakened',
+  'highlight',
+  'paper',
+  'mask',
+  'minimal',
+]);
+const VALID_HOVER_KEYS = new Set<HoverTranslateKey>([
+  'Alt',
+  'Control',
+  'Shift',
+  'off',
+]);
+const VALID_INPUT_MODES = new Set<InputTranslateMode>(['triple-space', 'off']);
+const VALID_SCOPES = new Set<TranslationScope>(['main', 'full']);
 const VALID_LANGS = new Set<TargetLanguageCode>([
   'zh-CN',
   'zh-TW',
@@ -61,6 +82,15 @@ export function createDefaultSettings(): ExtensionSettings {
     concurrency: 3,
     batchSize: 6,
     domainBlocklist: [],
+    translationTheme: 'left-border',
+    showFloatingBall: true,
+    floatingBallY: 58,
+    hoverTranslateKey: 'Alt',
+    inputTranslateMode: 'triple-space',
+    inputTargetLang: 'en',
+    translationScope: 'main',
+    translatePageTitle: true,
+    alwaysTranslateDomains: [],
   };
 }
 
@@ -173,26 +203,58 @@ export function sanitizeSettings(
     concurrency: Math.round(clampNumber(raw.concurrency, 1, 6, defaults.concurrency)),
     batchSize: Math.round(clampNumber(raw.batchSize, 1, 12, defaults.batchSize)),
     domainBlocklist: sanitizeDomainList(raw.domainBlocklist),
+    translationTheme:
+      raw.translationTheme && VALID_THEMES.has(raw.translationTheme)
+        ? raw.translationTheme
+        : defaults.translationTheme,
+    showFloatingBall:
+      typeof raw.showFloatingBall === 'boolean'
+        ? raw.showFloatingBall
+        : defaults.showFloatingBall,
+    floatingBallY: Math.round(
+      clampNumber(raw.floatingBallY, 10, 90, defaults.floatingBallY),
+    ),
+    hoverTranslateKey:
+      raw.hoverTranslateKey && VALID_HOVER_KEYS.has(raw.hoverTranslateKey)
+        ? raw.hoverTranslateKey
+        : defaults.hoverTranslateKey,
+    inputTranslateMode:
+      raw.inputTranslateMode && VALID_INPUT_MODES.has(raw.inputTranslateMode)
+        ? raw.inputTranslateMode
+        : defaults.inputTranslateMode,
+    inputTargetLang:
+      raw.inputTargetLang && VALID_LANGS.has(raw.inputTargetLang)
+        ? raw.inputTargetLang
+        : defaults.inputTargetLang,
+    translationScope:
+      raw.translationScope && VALID_SCOPES.has(raw.translationScope)
+        ? raw.translationScope
+        : defaults.translationScope,
+    translatePageTitle:
+      typeof raw.translatePageTitle === 'boolean'
+        ? raw.translatePageTitle
+        : defaults.translatePageTitle,
+    alwaysTranslateDomains: sanitizeDomainList(raw.alwaysTranslateDomains),
   };
 }
 
 /**
- * Checks whether a hostname/URL matches any domain rule in the blocklist.
+ * Checks whether a hostname/URL matches any domain rule in a list.
  * Supports:
  * - exact match (`github.com` also matches `sub.github.com`)
  * - wildcard prefix (`*.example.com` matches `a.example.com` and `example.com`)
  * - arbitrary glob wildcards (`*internal*.corp.net`)
  */
-export function isDomainBlocked(
+export function isDomainMatched(
   hostnameOrUrl: string,
-  blocklist: string[],
+  rules: string[],
 ): boolean {
-  if (!hostnameOrUrl || !blocklist || blocklist.length === 0) return false;
+  if (!hostnameOrUrl || !rules || rules.length === 0) return false;
 
   const host = extractHostname(hostnameOrUrl);
   if (!host) return false;
 
-  for (const rawRule of blocklist) {
+  for (const rawRule of rules) {
     const rule = normalizeDomainRule(rawRule);
     if (!rule) continue;
 
@@ -216,6 +278,20 @@ export function isDomainBlocked(
   }
 
   return false;
+}
+
+export function isDomainBlocked(
+  hostnameOrUrl: string,
+  blocklist: string[],
+): boolean {
+  return isDomainMatched(hostnameOrUrl, blocklist);
+}
+
+export function isDomainAlwaysTranslated(
+  hostnameOrUrl: string,
+  alwaysList: string[],
+): boolean {
+  return isDomainMatched(hostnameOrUrl, alwaysList);
 }
 
 export function extractHostname(hostnameOrUrl: string): string {
