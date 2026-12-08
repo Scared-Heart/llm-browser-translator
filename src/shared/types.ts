@@ -1,0 +1,236 @@
+export type ProviderId =
+  | 'openai'
+  | 'deepseek'
+  | 'anthropic'
+  | 'gemini'
+  | 'ollama'
+  | 'custom';
+
+export type ApiProtocol = 'openai' | 'anthropic' | 'gemini';
+
+export type TranslationStyle =
+  | 'natural'
+  | 'academic'
+  | 'concise'
+  | 'technical'
+  | 'custom';
+
+export type DisplayMode = 'bilingual' | 'replace';
+
+export type SelectionTriggerMode = 'icon' | 'auto' | 'off';
+
+export type TargetLanguageCode =
+  | 'zh-CN'
+  | 'zh-TW'
+  | 'en'
+  | 'ja'
+  | 'ko'
+  | 'fr'
+  | 'de'
+  | 'es'
+  | 'ru';
+
+export interface LanguageOption {
+  code: TargetLanguageCode;
+  label: string;
+  englishName: string;
+}
+
+export interface ProviderPreset {
+  id: ProviderId;
+  name: string;
+  shortName: string;
+  description: string;
+  protocol: ApiProtocol;
+  defaultBaseUrl: string;
+  defaultModel: string;
+  modelPresets: string[];
+  requiresApiKey: boolean;
+  apiKeyPlaceholder: string;
+  docsHint: string;
+}
+
+export interface ProviderProfile {
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+}
+
+export interface GlossaryEntry {
+  term: string;
+  translation: string;
+}
+
+export interface ExtensionSettings {
+  version: number;
+  provider: ProviderId;
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  /** Per-provider saved credentials & endpoints so switching providers does not lose input */
+  profiles: Record<ProviderId, ProviderProfile>;
+  temperature: number;
+  targetLang: TargetLanguageCode;
+  displayMode: DisplayMode;
+  style: TranslationStyle;
+  customPrompt: string;
+  glossary: string;
+  selectionMode: SelectionTriggerMode;
+  concurrency: number;
+  batchSize: number;
+  domainBlocklist: string[];
+}
+
+export interface CacheKeyParams {
+  provider: ProviderId;
+  model: string;
+  targetLang: TargetLanguageCode;
+  style: TranslationStyle;
+  customPrompt: string;
+  glossary: string;
+  text: string;
+}
+
+export interface CacheEntry {
+  translation: string;
+  createdAt: number;
+}
+
+export interface CacheStats {
+  size: number;
+  maxSize: number;
+  hits: number;
+  misses: number;
+}
+
+export interface TranslateRequestOptions {
+  text: string;
+  targetLang?: TargetLanguageCode;
+  style?: TranslationStyle;
+  signal?: AbortSignal;
+  onDelta?: (delta: string, fullText: string) => void;
+}
+
+export interface TranslateResult {
+  translation: string;
+  fromCache?: boolean;
+}
+
+export interface BatchTranslateResult {
+  translations: string[];
+  usedFallback?: boolean;
+}
+
+export interface ConnectionTestResult {
+  ok: boolean;
+  latencyMs: number;
+  preview?: string;
+  error?: string;
+}
+
+export type PageTranslationState = 'idle' | 'translating' | 'paused' | 'done';
+
+export interface PageTranslationStatus {
+  state: PageTranslationState;
+  displayMode: DisplayMode;
+  translated: number;
+  total: number;
+  failed: number;
+  domain: string;
+  excluded: boolean;
+}
+
+/* ---------------- Runtime Message Protocol ---------------- */
+
+export type RuntimeRequest =
+  | {
+      type: 'TRANSLATE_TEXT';
+      payload: {
+        text: string;
+        targetLang?: TargetLanguageCode;
+        style?: TranslationStyle;
+        bypassCache?: boolean;
+      };
+    }
+  | {
+      type: 'TRANSLATE_BATCH';
+      payload: {
+        texts: string[];
+        targetLang?: TargetLanguageCode;
+        style?: TranslationStyle;
+        bypassCache?: boolean;
+      };
+    }
+  | {
+      type: 'TEST_CONNECTION';
+      payload?: Partial<ExtensionSettings>;
+    }
+  | { type: 'GET_SETTINGS' }
+  | {
+      type: 'SAVE_SETTINGS';
+      payload: Partial<ExtensionSettings>;
+    }
+  | { type: 'CLEAR_CACHE' }
+  | { type: 'GET_CACHE_STATS' }
+  | {
+      type: 'TOGGLE_PAGE_TRANSLATE';
+      payload?: { tabId?: number; displayMode?: DisplayMode };
+    }
+  | {
+      type: 'SET_PAGE_DISPLAY_MODE';
+      payload: { tabId?: number; displayMode: DisplayMode };
+    }
+  | {
+      type: 'GET_PAGE_STATUS';
+      payload?: { tabId?: number };
+    }
+  | { type: 'OPEN_OPTIONS' };
+
+export type RuntimeResponse<T = unknown> =
+  | { ok: true; data: T }
+  | { ok: false; error: string; code?: string };
+
+export type ContentScriptMessage =
+  | { type: 'TOGGLE_PAGE_TRANSLATE'; payload?: { displayMode?: DisplayMode } }
+  | { type: 'SET_PAGE_DISPLAY_MODE'; payload: { displayMode: DisplayMode } }
+  | { type: 'GET_PAGE_STATUS' }
+  | { type: 'TRANSLATE_SELECTION_TEXT'; payload?: { text?: string } }
+  | { type: 'SETTINGS_UPDATED'; payload: ExtensionSettings };
+
+/* ---------------- Streaming Port Protocol ---------------- */
+
+export const STREAM_PORT_NAME = 'llm-translate-stream';
+
+export type StreamPortClientMessage =
+  | {
+      type: 'TRANSLATE_STREAM';
+      requestId: string;
+      text: string;
+      targetLang?: TargetLanguageCode;
+      style?: TranslationStyle;
+      bypassCache?: boolean;
+    }
+  | {
+      type: 'ABORT';
+      requestId: string;
+    };
+
+export type StreamPortServerMessage =
+  | {
+      type: 'DELTA';
+      requestId: string;
+      delta: string;
+      fullText: string;
+    }
+  | {
+      type: 'DONE';
+      requestId: string;
+      text: string;
+      fromCache: boolean;
+    }
+  | {
+      type: 'ERROR';
+      requestId: string;
+      error: string;
+      code?: string;
+    };

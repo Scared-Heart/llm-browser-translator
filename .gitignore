@@ -1,0 +1,8 @@
+.alma-snapshots
+node_modules
+dist
+dist-preview
+.DS_Store
+outputs/
+tmp/
+work/
