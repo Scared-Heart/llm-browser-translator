@@ -37,6 +37,12 @@ export type InputTranslateMode = 'triple-space' | 'off';
 
 export type TranslationScope = 'main' | 'full';
 
+/** YouTube 字幕叠加层显示模式：双语（原文 + 译文） / 仅译文 */
+export type YoutubeSubtitleDisplayMode = 'bilingual' | 'translation';
+
+/** YouTube 字幕底色风格：半透明深色底框 / 无底框描边 */
+export type YoutubeSubtitleStyle = 'box' | 'outline';
+
 export type TargetLanguageCode =
   | 'zh-CN'
   | 'zh-TW'
@@ -106,6 +112,18 @@ export interface ExtensionSettings {
   translationScope: TranslationScope;
   translatePageTitle: boolean;
   alwaysTranslateDomains: string[];
+  /** 是否在 YouTube 启用双语字幕功能（注入控制栏按钮与叠加层） */
+  youtubeEnabled: boolean;
+  /** 打开视频时自动开启双语字幕 */
+  youtubeAutoEnable: boolean;
+  youtubeDisplayMode: YoutubeSubtitleDisplayMode;
+  /** 字幕字号缩放百分比（随播放器尺寸自适应的基础上再缩放） */
+  youtubeFontScale: number;
+  /** 译文颜色（#RRGGBB）；空字符串表示复用当前译文主题配色 */
+  youtubeTranslationColor: string;
+  youtubeSubtitleStyle: YoutubeSubtitleStyle;
+  /** 字幕距播放器底部的百分比位置，拖拽调整后持久化 */
+  youtubeBottomOffset: number;
 }
 
 export interface CacheKeyParams {
@@ -218,7 +236,22 @@ export type RuntimeRequest =
       type: 'GET_PAGE_STATUS';
       payload?: { tabId?: number };
     }
-  | { type: 'OPEN_OPTIONS' };
+  | { type: 'OPEN_OPTIONS' }
+  | {
+      type: 'TRANSLATE_SUBTITLES';
+      payload: {
+        requestId: string;
+        lines: string[];
+        contextBefore?: string[];
+        contextAfter?: string[];
+        targetLang?: TargetLanguageCode;
+        videoTitle?: string;
+      };
+    }
+  | {
+      type: 'CANCEL_SUBTITLES';
+      payload: { requestIds: string[] };
+    };
 
 export type RuntimeResponse<T = unknown> =
   | { ok: true; data: T }

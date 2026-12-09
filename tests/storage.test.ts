@@ -128,3 +128,59 @@ describe('exportSettingsJson & parseImportedSettingsJson', () => {
     expect(imported.apiKey).toBe('sk-existing-secret');
   });
 });
+
+describe('YouTube 字幕设置持久化', () => {
+  it('提供默认值', () => {
+    const d = createDefaultSettings();
+    expect(d.youtubeEnabled).toBe(true);
+    expect(d.youtubeAutoEnable).toBe(true);
+    expect(d.youtubeDisplayMode).toBe('bilingual');
+    expect(d.youtubeFontScale).toBe(100);
+    expect(d.youtubeTranslationColor).toBe('#ffe08a');
+    expect(d.youtubeSubtitleStyle).toBe('box');
+    expect(d.youtubeBottomOffset).toBe(12);
+  });
+
+  it('保留合法值、钳制越界数值、规整颜色并拒绝非法枚举', () => {
+    const s = sanitizeSettings({
+      youtubeEnabled: false,
+      youtubeAutoEnable: false,
+      youtubeDisplayMode: 'translation',
+      youtubeFontScale: 999,
+      youtubeTranslationColor: '#ABC',
+      youtubeSubtitleStyle: 'outline',
+      youtubeBottomOffset: 33.33,
+    });
+    expect(s.youtubeEnabled).toBe(false);
+    expect(s.youtubeAutoEnable).toBe(false);
+    expect(s.youtubeDisplayMode).toBe('translation');
+    expect(s.youtubeFontScale).toBe(200);
+    expect(s.youtubeTranslationColor).toBe('#aabbcc');
+    expect(s.youtubeSubtitleStyle).toBe('outline');
+    expect(s.youtubeBottomOffset).toBe(33.3);
+
+    const bad = sanitizeSettings({
+      youtubeDisplayMode: 'karaoke' as never,
+      youtubeSubtitleStyle: 'neon' as never,
+      youtubeTranslationColor: 'red; background:url(x)',
+      youtubeFontScale: -5,
+      youtubeBottomOffset: 500,
+      youtubeEnabled: 'yes' as never,
+    });
+    expect(bad.youtubeDisplayMode).toBe('bilingual');
+    expect(bad.youtubeSubtitleStyle).toBe('box');
+    expect(bad.youtubeTranslationColor).toBe('#ffe08a');
+    expect(bad.youtubeFontScale).toBe(60);
+    expect(bad.youtubeBottomOffset).toBe(80);
+    expect(bad.youtubeEnabled).toBe(true);
+  });
+
+  it('空颜色表示复用主题配色，且导出 / 导入往返不丢失', () => {
+    const s = sanitizeSettings({ youtubeTranslationColor: '', youtubeDisplayMode: 'translation' });
+    expect(s.youtubeTranslationColor).toBe('');
+    const roundTrip = parseImportedSettingsJson(exportSettingsJson(s), createDefaultSettings());
+    expect(roundTrip.youtubeTranslationColor).toBe('');
+    expect(roundTrip.youtubeDisplayMode).toBe('translation');
+  });
+});
+

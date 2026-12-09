@@ -596,3 +596,84 @@ body {
   gap: 2px;
 }
 
+
+/* ---------------- YouTube 双语字幕 ---------------- */
+
+.lo-section[data-section="youtube"] .lo-switch-row + .lo-switch-row {
+  margin-top: 10px;
+}
+
+.lo-section[data-section="youtube"] .lo-grid-2 {
+  margin-top: 12px;
+}
+
+.lo-yt-color-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.lo-yt-color {
+  width: 44px;
+  height: 30px;
+  padding: 2px;
+  border: 1px solid var(--lo-border);
+  border-radius: 8px;
+  background: var(--lo-surface-2);
+  cursor: pointer;
+}
+
+.lo-yt-color:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.lo-yt-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.lo-yt-preview {
+  position: relative;
+  margin-top: 14px;
+  height: 150px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: linear-gradient(135deg, #1e293b 0%, #334155 55%, #0f172a 100%);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 18px;
+}
+
+.lo-yt-preview-box {
+  max-width: 88%;
+  text-align: center;
+  padding: 4px 12px 6px;
+  border-radius: 5px;
+  font-size: calc(17px * var(--lo-yt-scale, 1));
+  line-height: 1.35;
+  background: rgba(8, 8, 8, 0.72);
+}
+
+.lo-yt-preview[data-style="outline"] .lo-yt-preview-box {
+  background: transparent;
+  text-shadow: 0 0 3px #000, 0 0 3px #000, 1px 1px 2px #000;
+}
+
+.lo-yt-preview-orig {
+  color: #fff;
+  font-size: 0.86em;
+}
+
+.lo-yt-preview[data-mode="translation"] .lo-yt-preview-orig {
+  display: none;
+}
+
+.lo-yt-preview-tr {
+  font-weight: 600;
+}

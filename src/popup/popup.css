@@ -473,3 +473,35 @@ body {
 .lp-status-dot.warn {
   background: #f59e0b;
 }
+
+/* ---------------- YouTube 双语字幕卡片 ---------------- */
+
+.lp-yt-card {
+  gap: 9px;
+}
+
+.lp-yt-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.lp-yt-auto {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--lumina-text-muted);
+  cursor: pointer;
+}
+
+.lp-yt-auto input {
+  accent-color: var(--lumina-accent);
+  margin: 0;
+  cursor: pointer;
+}
+
+.lp-seg-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

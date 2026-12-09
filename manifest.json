@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Lumina Translate",
   "version": "1.0.0",
-  "description": "由大语言模型驱动的沉浸式双语网页翻译与流式划词翻译扩展，支持 OpenAI、DeepSeek、Claude、Gemini、Ollama 及自定义接口。",
+  "description": "由大语言模型驱动的沉浸式双语网页翻译、YouTube 双语字幕与流式划词翻译扩展，支持 OpenAI、DeepSeek、Claude、Gemini、Ollama 及自定义接口。",
   "permissions": ["storage", "activeTab", "contextMenus", "scripting"],
   "host_permissions": [
     "https://*/*",
@@ -35,6 +35,12 @@
       "js": ["content.js"],
       "css": ["content.css"],
       "run_at": "document_idle"
+    },
+    {
+      "matches": ["*://*.youtube.com/*"],
+      "js": ["youtube-main.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
     }
   ],
   "commands": {

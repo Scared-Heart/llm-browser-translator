@@ -12,6 +12,8 @@ import type {
   TranslationScope,
   TranslationStyle,
   TranslationTheme,
+  YoutubeSubtitleDisplayMode,
+  YoutubeSubtitleStyle,
 } from './types';
 
 export const SETTINGS_STORAGE_KEY = 'lumina_translate_settings_v1';
@@ -50,6 +52,25 @@ const VALID_HOVER_KEYS = new Set<HoverTranslateKey>([
 ]);
 const VALID_INPUT_MODES = new Set<InputTranslateMode>(['triple-space', 'off']);
 const VALID_SCOPES = new Set<TranslationScope>(['main', 'full']);
+const VALID_YT_DISPLAY_MODES = new Set<YoutubeSubtitleDisplayMode>([
+  'bilingual',
+  'translation',
+]);
+const VALID_YT_STYLES = new Set<YoutubeSubtitleStyle>(['box', 'outline']);
+export const DEFAULT_YOUTUBE_TRANSLATION_COLOR = '#ffe08a';
+
+/** 规整颜色值：仅接受 #RGB / #RRGGBB，空串表示复用主题配色 */
+export function sanitizeHexColor(value: unknown, fallback: string): string {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim().toLowerCase();
+  if (trimmed === '') return '';
+  if (/^#[0-9a-f]{6}$/.test(trimmed)) return trimmed;
+  if (/^#[0-9a-f]{3}$/.test(trimmed)) {
+    return `#${trimmed[1]}${trimmed[1]}${trimmed[2]}${trimmed[2]}${trimmed[3]}${trimmed[3]}`;
+  }
+  return fallback;
+}
+
 const VALID_LANGS = new Set<TargetLanguageCode>([
   'zh-CN',
   'zh-TW',
@@ -91,6 +112,13 @@ export function createDefaultSettings(): ExtensionSettings {
     translationScope: 'main',
     translatePageTitle: true,
     alwaysTranslateDomains: [],
+    youtubeEnabled: true,
+    youtubeAutoEnable: true,
+    youtubeDisplayMode: 'bilingual',
+    youtubeFontScale: 100,
+    youtubeTranslationColor: DEFAULT_YOUTUBE_TRANSLATION_COLOR,
+    youtubeSubtitleStyle: 'box',
+    youtubeBottomOffset: 12,
   };
 }
 
@@ -235,6 +263,30 @@ export function sanitizeSettings(
         ? raw.translatePageTitle
         : defaults.translatePageTitle,
     alwaysTranslateDomains: sanitizeDomainList(raw.alwaysTranslateDomains),
+    youtubeEnabled:
+      typeof raw.youtubeEnabled === 'boolean' ? raw.youtubeEnabled : defaults.youtubeEnabled,
+    youtubeAutoEnable:
+      typeof raw.youtubeAutoEnable === 'boolean'
+        ? raw.youtubeAutoEnable
+        : defaults.youtubeAutoEnable,
+    youtubeDisplayMode:
+      raw.youtubeDisplayMode && VALID_YT_DISPLAY_MODES.has(raw.youtubeDisplayMode)
+        ? raw.youtubeDisplayMode
+        : defaults.youtubeDisplayMode,
+    youtubeFontScale: Math.round(
+      clampNumber(raw.youtubeFontScale, 60, 200, defaults.youtubeFontScale),
+    ),
+    youtubeTranslationColor: sanitizeHexColor(
+      raw.youtubeTranslationColor,
+      defaults.youtubeTranslationColor,
+    ),
+    youtubeSubtitleStyle:
+      raw.youtubeSubtitleStyle && VALID_YT_STYLES.has(raw.youtubeSubtitleStyle)
+        ? raw.youtubeSubtitleStyle
+        : defaults.youtubeSubtitleStyle,
+    youtubeBottomOffset:
+      Math.round(clampNumber(raw.youtubeBottomOffset, 2, 80, defaults.youtubeBottomOffset) * 10) /
+      10,
   };
 }
 

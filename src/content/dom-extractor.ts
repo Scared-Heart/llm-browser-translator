@@ -191,6 +191,29 @@ export function isElementHidden(el: Element): boolean {
   return false;
 }
 
+/** YouTube 等视频播放器内部 DOM：控件、字幕层、片尾卡片等，整页翻译一律跳过 */
+const VIDEO_PLAYER_IDS = new Set(['movie_player', 'player-container', 'ytd-player']);
+const VIDEO_PLAYER_CLASSES = [
+  'html5-video-player',
+  'ytp-caption-window-container',
+  'ytp-chrome-bottom',
+  'ytp-chrome-top',
+  'ytp-ce-element',
+  'ytp-endscreen-content',
+];
+const VIDEO_PLAYER_TAGS = new Set(['YTD-PLAYER', 'YTM-PLAYER']);
+
+export function isVideoPlayerElement(el: Element): boolean {
+  if (VIDEO_PLAYER_TAGS.has(el.tagName.toUpperCase())) return true;
+  if (el.id && VIDEO_PLAYER_IDS.has(el.id)) return true;
+  const cls = el.classList;
+  if (!cls || cls.length === 0) return false;
+  for (const name of VIDEO_PLAYER_CLASSES) {
+    if (cls.contains(name)) return true;
+  }
+  return false;
+}
+
 export function isElementExcluded(el: Element): boolean {
   if (SKIPPED_TAGS.has(el.tagName.toUpperCase())) return true;
   if (el.hasAttribute('data-lumina-owned')) return true;
@@ -198,10 +221,12 @@ export function isElementExcluded(el: Element): boolean {
     el.id === 'lumina-selection-host' ||
     el.id === 'lumina-status-host' ||
     el.id === 'lumina-floating-ball-host' ||
-    el.id === 'lumina-input-toast-host'
+    el.id === 'lumina-input-toast-host' ||
+    el.id === 'lumina-yt-subtitle-host'
   ) {
     return true;
   }
+  if (isVideoPlayerElement(el)) return true;
 
   const translateAttr = el.getAttribute('translate');
   if (translateAttr && translateAttr.toLowerCase() === 'no') return true;

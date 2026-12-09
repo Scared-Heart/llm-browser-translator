@@ -3,6 +3,7 @@ import {
   LuminaError,
   testConnection,
   translateBatch,
+  translateSubtitleBatch,
   translateText,
 } from '../shared/llm-client';
 import {
@@ -31,6 +32,8 @@ const CACHE_STORAGE_KEY = 'lumina_translate_cache_v1';
 const CACHE_PERSIST_DEBOUNCE_MS = 400;
 
 const translationCache = new TranslationLRUCache(600);
+/** 在途字幕批次：requestId -> AbortController，切视频/关闭字幕时由内容脚本取消 */
+const subtitleControllers = new Map<string, AbortController>();
 let cacheHydrated = false;
 let cacheHydratePromise: Promise<void> | null = null;
 let cachePersistTimer: ReturnType<typeof setTimeout> | null = null;
@@ -291,6 +294,43 @@ async function handleRuntimeRequest(
       }
 
       return { translations: output };
+    }
+
+    case 'TRANSLATE_SUBTITLES': {
+      const settings = await loadSettings();
+      const { requestId, lines, contextBefore, contextAfter, targetLang, videoTitle } =
+        request.payload;
+      const controller = new AbortController();
+      subtitleControllers.get(requestId)?.abort();
+      subtitleControllers.set(requestId, controller);
+      try {
+        const result = await translateSubtitleBatch(settings, {
+          lines,
+          contextBefore,
+          contextAfter,
+          targetLang,
+          videoTitle,
+          signal: controller.signal,
+        });
+        return { translations: result.translations };
+      } finally {
+        if (subtitleControllers.get(requestId) === controller) {
+          subtitleControllers.delete(requestId);
+        }
+      }
+    }
+
+    case 'CANCEL_SUBTITLES': {
+      let cancelled = 0;
+      for (const id of request.payload.requestIds) {
+        const ctrl = subtitleControllers.get(id);
+        if (ctrl) {
+          ctrl.abort();
+          subtitleControllers.delete(id);
+          cancelled++;
+        }
+      }
+      return { cancelled };
     }
 
     case 'TOGGLE_PAGE_TRANSLATE': {

@@ -6,6 +6,7 @@ import {
   findNearestTranslatableBlock,
   hasExcludedAncestor,
   isAlreadyInTargetLanguage,
+  isVideoPlayerElement,
   isTranslatableText,
   resolveExtractionRoot,
 } from '../src/content/dom-extractor';
@@ -322,3 +323,48 @@ describe('extractTranslatableBlocks', () => {
     expect(hitExisting?.element.id).toBe('p2');
   });
 });
+
+describe('YouTube 播放器 DOM 保护', () => {
+  it('整页翻译跳过播放器内部控件、原生字幕与 Lumina 字幕叠加层', () => {
+    document.body.innerHTML = `
+      <div id="page">
+        <ytd-player id="ytd-player">
+          <div id="movie_player" class="html5-video-player">
+            <div class="ytp-caption-window-container">
+              <div class="caption-window"><span class="ytp-caption-segment">Native caption text in English.</span></div>
+            </div>
+            <div class="ytp-chrome-bottom"><div class="ytp-time-display"><span>Settings and playback speed menu</span></div></div>
+            <div id="lumina-yt-subtitle-host" data-lumina-owned="true">Overlay subtitle text here.</div>
+          </div>
+        </ytd-player>
+        <h1 id="video-title">How Large Language Models Actually Work</h1>
+        <div id="description"><p>In this video we explain attention step by step.</p></div>
+      </div>
+    `;
+    const root = document.getElementById('page')!;
+    const texts = extractTranslatableBlocks(root, 'zh-CN').map((b) => b.text);
+    expect(texts).toContain('How Large Language Models Actually Work');
+    expect(texts).toContain('In this video we explain attention step by step.');
+    expect(texts.some((t) => /Native caption|Settings and playback|Overlay subtitle/.test(t))).toBe(false);
+
+    const segment = document.querySelector('.ytp-caption-segment')!;
+    expect(hasExcludedAncestor(segment, root)).toBe(true);
+  });
+
+  it('isVideoPlayerElement 识别播放器容器标签、id 与类名', () => {
+    document.body.innerHTML = `
+      <ytd-player></ytd-player>
+      <div id="movie_player"></div>
+      <div class="ytp-chrome-top"></div>
+      <div class="ytp-endscreen-content"></div>
+      <div class="video-description"></div>
+    `;
+    const [ytdPlayer, moviePlayer, chromeTop, endscreen, desc] = Array.from(document.body.children);
+    expect(isVideoPlayerElement(ytdPlayer)).toBe(true);
+    expect(isVideoPlayerElement(moviePlayer)).toBe(true);
+    expect(isVideoPlayerElement(chromeTop)).toBe(true);
+    expect(isVideoPlayerElement(endscreen)).toBe(true);
+    expect(isVideoPlayerElement(desc)).toBe(false);
+  });
+});
+

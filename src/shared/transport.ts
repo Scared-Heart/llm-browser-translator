@@ -59,6 +59,16 @@ export interface LuminaTransport {
   setPageDisplayMode(displayMode: DisplayMode): Promise<PageTranslationStatus>;
   getPageStatus(): Promise<PageTranslationStatus>;
   openOptions(): Promise<void>;
+  /** 视频字幕批量翻译（带语境），requestId 用于取消 */
+  translateSubtitles?(params: {
+    requestId: string;
+    lines: string[];
+    contextBefore?: string[];
+    contextAfter?: string[];
+    targetLang?: TargetLanguageCode;
+    videoTitle?: string;
+  }): Promise<{ translations: string[] }>;
+  cancelSubtitles?(requestIds: string[]): Promise<void>;
   onSettingsUpdated?(cb: (settings: ExtensionSettings) => void): () => void;
 }
 
@@ -207,6 +217,20 @@ export function createChromeTransport(): LuminaTransport {
 
     openOptions: async () => {
       await sendRuntimeMessage<{ opened: boolean }>({ type: 'OPEN_OPTIONS' });
+    },
+
+    translateSubtitles: (params) =>
+      sendRuntimeMessage<{ translations: string[] }>({
+        type: 'TRANSLATE_SUBTITLES',
+        payload: params,
+      }),
+
+    cancelSubtitles: async (requestIds) => {
+      if (requestIds.length === 0) return;
+      await sendRuntimeMessage<{ cancelled: number }>({
+        type: 'CANCEL_SUBTITLES',
+        payload: { requestIds },
+      }).catch(() => {});
     },
   };
 }

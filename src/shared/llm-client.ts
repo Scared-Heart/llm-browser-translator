@@ -1,7 +1,9 @@
 import {
   buildBatchPrompt,
   buildSinglePrompt,
+  buildSubtitleBatchPrompt,
   parseBatchResponse,
+  parseSubtitleBatchResponse,
   type PromptPair,
 } from './prompts';
 import { getProviderPreset } from './providers';
@@ -712,6 +714,74 @@ export async function translateBatch(
     fallbackTranslations.push(res.translation);
   }
   return { translations: fallbackTranslations, usedFallback: true };
+}
+
+/**
+ * 视频字幕批量翻译：带前后语境的 JSON Prompt，按 id 对齐。
+ * - 部分缺失：只把缺失行再送一次（不带语境）
+ * - 整体无法解析：回退到通用 <seg> 批量翻译通道
+ */
+export async function translateSubtitleBatch(
+  settings: ExtensionSettings,
+  params: {
+    lines: string[];
+    contextBefore?: string[];
+    contextAfter?: string[];
+    targetLang?: TargetLanguageCode;
+    videoTitle?: string;
+    signal?: AbortSignal;
+  },
+  fetchImpl: typeof fetch = fetch,
+): Promise<BatchTranslateResult> {
+  const lines = params.lines.map((l) => l.trim());
+  if (lines.length === 0) return { translations: [] };
+  const targetLang = params.targetLang ?? settings.targetLang;
+
+  const prompt = buildSubtitleBatchPrompt({
+    lines,
+    contextBefore: params.contextBefore,
+    contextAfter: params.contextAfter,
+    targetLang,
+    glossary: settings.glossary,
+    videoTitle: params.videoTitle,
+  });
+  const raw = await executeCompletion(
+    settings,
+    prompt,
+    { stream: false, signal: params.signal },
+    fetchImpl,
+  );
+
+  const parsed = parseSubtitleBatchResponse(raw, lines.length);
+  if (!parsed) {
+    const fallback = await translateBatch(
+      settings,
+      lines,
+      { targetLang, style: 'natural', pageContext: params.videoTitle, signal: params.signal },
+      fetchImpl,
+    );
+    return { translations: fallback.translations, usedFallback: true };
+  }
+
+  const missing: number[] = [];
+  parsed.forEach((v, i) => {
+    if (v === null && lines[i]) missing.push(i);
+  });
+  if (missing.length === 0) {
+    return { translations: parsed.map((v) => v ?? ''), usedFallback: false };
+  }
+
+  // 缺失行补翻一次，仍失败则留空，由调用方标记失败
+  const retry = await translateBatch(
+    settings,
+    missing.map((i) => lines[i]),
+    { targetLang, style: 'natural', pageContext: params.videoTitle, signal: params.signal },
+    fetchImpl,
+  ).catch(() => ({ translations: [] as string[] }));
+  missing.forEach((lineIdx, j) => {
+    parsed[lineIdx] = retry.translations[j] || null;
+  });
+  return { translations: parsed.map((v) => v ?? ''), usedFallback: true };
 }
 
 export async function testConnection(

@@ -216,3 +216,63 @@ lumina-translation .lumina-retry-btn:hover {
     color: #f87171;
   }
 }
+
+/* ---------------- YouTube 双语字幕 ---------------- */
+
+#lumina-yt-subtitle-host {
+  position: absolute !important;
+  inset: 0 !important;
+  pointer-events: none !important;
+  z-index: 41 !important;
+}
+
+/* 开启双语叠加层时隐藏原生字幕文字（保留 DOM，供兜底观察使用） */
+.lumina-yt-native-hidden .ytp-caption-window-container {
+  opacity: 0 !important;
+}
+
+.ytp-button.lumina-yt-btn {
+  position: relative;
+  opacity: 0.9;
+  color: #fff;
+}
+
+.ytp-button.lumina-yt-btn:hover {
+  opacity: 1;
+}
+
+.ytp-button.lumina-yt-btn .lumina-yt-btn-accent {
+  transition: stroke 0.15s ease;
+}
+
+.ytp-button.lumina-yt-btn[aria-pressed='true'] .lumina-yt-btn-accent {
+  stroke: #ffd75e;
+}
+
+/* 与原生 CC 一致：开启时按钮下方显示高亮短条 */
+.ytp-button.lumina-yt-btn[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  left: 30%;
+  right: 30%;
+  bottom: 18%;
+  height: 3px;
+  border-radius: 3px;
+  background: #ffd75e;
+}
+
+.ytp-button.lumina-yt-btn[data-tooltip]:hover::before {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 9px;
+  border-radius: 4px;
+  background: rgba(28, 28, 28, 0.9);
+  color: #eee;
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+}

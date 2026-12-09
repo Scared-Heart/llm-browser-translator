@@ -9,6 +9,10 @@ import { FloatingBall } from './floating-ball';
 import { InputTranslator } from './input-translator';
 import { PageTranslator } from './page-translator';
 import { SelectionPopup } from './selection-popup';
+import {
+  isYoutubeHost,
+  YoutubeSubtitleController,
+} from './youtube/youtube-subtitles-controller';
 
 declare global {
   interface Window {
@@ -49,6 +53,15 @@ if (!window.__LUMINA_TRANSLATE_INITIALIZED__) {
     getSettings: () => currentSettings,
   });
 
+  // YouTube 双语字幕：仅在 youtube.com 顶层页面启用
+  const youtubeController =
+    window.top === window && isYoutubeHost(window.location.hostname)
+      ? new YoutubeSubtitleController({
+          transport,
+          getSettings: () => currentSettings,
+        })
+      : null;
+
   // Load persisted settings immediately, sync UI, and trigger always-translate if matched
   const settingsReady = transport
     .getSettings()
@@ -56,6 +69,10 @@ if (!window.__LUMINA_TRANSLATE_INITIALIZED__) {
       currentSettings = settings;
       pageTranslator.applySettings(settings);
       floatingBall?.updateSettings(settings);
+      if (youtubeController) {
+        youtubeController.start();
+        youtubeController.applySettings(settings);
+      }
 
       const host = window.location.hostname;
       if (
@@ -79,6 +96,7 @@ if (!window.__LUMINA_TRANSLATE_INITIALIZED__) {
           currentSettings = message.payload;
           pageTranslator.applySettings(currentSettings);
           floatingBall?.updateSettings(currentSettings);
+          youtubeController?.applySettings(currentSettings);
           sendResponse({ ok: true });
           return false;
         }

@@ -15,6 +15,7 @@ import type {
   TranslationScope,
   TranslationStyle,
   TranslationTheme,
+  YoutubeSubtitleDisplayMode,
 } from '../shared/types';
 
 export interface PopupAppOptions {
@@ -110,6 +111,24 @@ export function mountPopupApp(
         </div>
       </section>
 
+      <section class="lp-card lp-yt-card" data-el="yt-card">
+        <div class="lp-yt-header">
+          <span class="lp-section-title">YouTube 双语字幕</span>
+          <label class="lp-domain-toggle" title="在 YouTube 播放器控制栏显示双语字幕按钮">
+            <input type="checkbox" data-el="yt-enabled" />
+            <span>启用</span>
+          </label>
+        </div>
+        <div class="lp-segmented" role="group" aria-label="字幕显示模式">
+          <button type="button" class="lp-seg-btn" data-yt-mode="bilingual">原文 + 译文</button>
+          <button type="button" class="lp-seg-btn" data-yt-mode="translation">仅译文</button>
+        </div>
+        <label class="lp-yt-auto">
+          <input type="checkbox" data-el="yt-auto" />
+          <span>打开视频时自动开启双语字幕</span>
+        </label>
+      </section>
+
       <section class="lp-card">
         <div class="lp-quick-header">
           <span class="lp-section-title">快速文本翻译</span>
@@ -163,7 +182,12 @@ export function mountPopupApp(
   const togglePageLabel = q<HTMLSpanElement>('[data-el="toggle-page-label"]');
   const pageMeta = q<HTMLDivElement>('[data-el="page-meta"]');
   const segButtons = Array.from(
-    container.querySelectorAll<HTMLButtonElement>('.lp-seg-btn'),
+    container.querySelectorAll<HTMLButtonElement>('.lp-seg-btn[data-mode]'),
+  );
+  const ytEnabledCheckbox = q<HTMLInputElement>('[data-el="yt-enabled"]');
+  const ytAutoCheckbox = q<HTMLInputElement>('[data-el="yt-auto"]');
+  const ytModeButtons = Array.from(
+    container.querySelectorAll<HTMLButtonElement>('.lp-seg-btn[data-yt-mode]'),
   );
   const langSelect = q<HTMLSelectElement>('[data-el="target-lang"]');
   const styleSelect = q<HTMLSelectElement>('[data-el="style"]');
@@ -225,6 +249,14 @@ export function mountPopupApp(
       pageStatus.state === 'idle' ? settings.displayMode : pageStatus.displayMode;
     for (const btn of segButtons) {
       btn.classList.toggle('active', btn.dataset.mode === activeMode);
+    }
+
+    ytEnabledCheckbox.checked = settings.youtubeEnabled;
+    ytAutoCheckbox.checked = settings.youtubeAutoEnable;
+    ytAutoCheckbox.disabled = !settings.youtubeEnabled;
+    for (const btn of ytModeButtons) {
+      btn.classList.toggle('active', btn.dataset.ytMode === settings.youtubeDisplayMode);
+      btn.disabled = !settings.youtubeEnabled;
     }
 
     const isTranslated = pageStatus.state !== 'idle';
@@ -308,6 +340,25 @@ export function mountPopupApp(
       } else {
         pageStatus.displayMode = mode;
       }
+      renderUI();
+    });
+  }
+
+  // YouTube 字幕设置：保存后由后台广播到所有已打开的 YouTube 标签页实时生效
+  ytEnabledCheckbox.addEventListener('change', async () => {
+    settings = await transport.saveSettings({ youtubeEnabled: ytEnabledCheckbox.checked });
+    renderUI();
+  });
+
+  ytAutoCheckbox.addEventListener('change', async () => {
+    settings = await transport.saveSettings({ youtubeAutoEnable: ytAutoCheckbox.checked });
+    renderUI();
+  });
+
+  for (const btn of ytModeButtons) {
+    btn.addEventListener('click', async () => {
+      const mode = btn.dataset.ytMode as YoutubeSubtitleDisplayMode;
+      settings = await transport.saveSettings({ youtubeDisplayMode: mode });
       renderUI();
     });
   }

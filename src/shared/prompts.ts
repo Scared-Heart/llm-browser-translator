@@ -353,3 +353,149 @@ function stripCodeFence(text: string): string {
   const fenceMatch = text.match(/^```(?:xml|html|json|text)?\s*\n([\s\S]*?)\n```$/i);
   return fenceMatch ? fenceMatch[1].trim() : text;
 }
+
+/* ---------------- 视频字幕批量翻译 Prompt ---------------- */
+
+export interface SubtitlePromptParams {
+  lines: string[];
+  contextBefore?: string[];
+  contextAfter?: string[];
+  targetLang: TargetLanguageCode;
+  glossary?: string;
+  videoTitle?: string;
+}
+
+/**
+ * 字幕批量翻译 Prompt：
+ * - 输入为 JSON，带前后语境（只参考不翻译），让模型理解被切断的半句话
+ * - 要求按 id 一一对应输出 JSON，口语化、简短、适合屏幕阅读
+ */
+export function buildSubtitleBatchPrompt(params: SubtitlePromptParams): PromptPair {
+  const lang = getLanguageOption(params.targetLang);
+  const langDisplay = `${lang.label} (${lang.englishName})`;
+  const glossaryBlock = formatGlossaryBlock(params.glossary ?? '');
+  const title = (params.videoTitle ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+
+  const systemParts = [
+    `You are Lumina Translate, an expert video subtitle translator. Translate spoken video subtitles into ${langDisplay}.`,
+    'Guidelines:',
+    '- Write natural, conversational subtitles as a native speaker would say them aloud; keep them short and easy to read on screen.',
+    '- Use "context_before" and "context_after" ONLY to understand sentences that are split across lines. Never translate or output them.',
+    '- A line may be a fragment of a longer sentence: translate only the meaning carried by THAT line so each translation still lines up with its timestamp.',
+    '- Fix obvious speech-recognition mistakes silently; keep names, brands, numbers and code terms accurate.',
+    '- Never merge, split, reorder, skip or add lines. Every input id must appear exactly once.',
+    'Output format (strict): reply with JSON only, no markdown fences, no commentary:',
+    '{"translations":[{"id":1,"text":"..."},{"id":2,"text":"..."}]}',
+  ];
+  if (title) {
+    systemParts.push(`Video title (for topic and terminology only; do not translate): ${title}`);
+  }
+  if (glossaryBlock) systemParts.push(glossaryBlock);
+
+  const payload = {
+    target_language: langDisplay,
+    context_before: (params.contextBefore ?? []).filter(Boolean),
+    lines: params.lines.map((text, i) => ({ id: i + 1, text })),
+    context_after: (params.contextAfter ?? []).filter(Boolean),
+  };
+
+  return {
+    system: systemParts.join('\n'),
+    user: JSON.stringify(payload),
+  };
+}
+
+function pickTranslationText(item: unknown): string | null {
+  if (typeof item === 'string') return item;
+  if (item && typeof item === 'object') {
+    const rec = item as Record<string, unknown>;
+    for (const key of ['text', 'translation', 'translated', 't']) {
+      if (typeof rec[key] === 'string') return rec[key] as string;
+    }
+  }
+  return null;
+}
+
+function extractJsonCandidate(text: string): string {
+  const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fence) return fence[1].trim();
+  const firstObj = text.indexOf('{');
+  const firstArr = text.indexOf('[');
+  const starts = [firstObj, firstArr].filter((i) => i >= 0);
+  if (starts.length === 0) return text;
+  const start = Math.min(...starts);
+  const closer = text[start] === '{' ? '}' : ']';
+  const end = text.lastIndexOf(closer);
+  return end > start ? text.slice(start, end + 1) : text.slice(start);
+}
+
+/**
+ * 解析字幕批量译文，按 id（从 1 开始）对齐，缺失项为 null。
+ * 容错：```json 围栏、外层多余文字、{"translations":[...]}、纯数组、{"1":"..."} 映射、
+ * 以及模型退化为 "1. xxx" / "[1] xxx" 编号行的情况。
+ * 有效条目不足一半时返回 null，由调用方整体回退。
+ */
+export function parseSubtitleBatchResponse(
+  raw: string,
+  expectedCount: number,
+): Array<string | null> | null {
+  if (expectedCount <= 0) return [];
+  const text = (raw ?? '').trim();
+  if (!text) return null;
+
+  const result: Array<string | null> = new Array(expectedCount).fill(null);
+  const assign = (id: number, value: string | null) => {
+    if (value === null) return;
+    const idx = id - 1;
+    if (!Number.isInteger(idx) || idx < 0 || idx >= expectedCount) return;
+    const cleaned = value.replace(/\s+/g, ' ').trim();
+    if (cleaned && result[idx] === null) result[idx] = cleaned;
+  };
+
+  let parsed: unknown = undefined;
+  try {
+    parsed = JSON.parse(extractJsonCandidate(text));
+  } catch {
+    parsed = undefined;
+  }
+
+  if (parsed !== undefined) {
+    let list: unknown = parsed;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const rec = parsed as Record<string, unknown>;
+      list = rec.translations ?? rec.lines ?? rec.subtitles ?? rec.results ?? parsed;
+    }
+
+    if (Array.isArray(list)) {
+      const hasIds = list.some(
+        (item) => item && typeof item === 'object' && 'id' in (item as object),
+      );
+      list.forEach((item, i) => {
+        if (hasIds && item && typeof item === 'object') {
+          const id = Number((item as Record<string, unknown>).id);
+          assign(Number.isFinite(id) ? id : i + 1, pickTranslationText(item));
+        } else {
+          assign(i + 1, pickTranslationText(item));
+        }
+      });
+    } else if (list && typeof list === 'object') {
+      for (const [k, v] of Object.entries(list as Record<string, unknown>)) {
+        const id = Number(k);
+        if (Number.isFinite(id)) assign(id, pickTranslationText(v));
+      }
+    }
+  }
+
+  if (result.every((v) => v === null)) {
+    // 编号行兜底：1. xxx / 1) xxx / [1] xxx / 1: xxx / "id 1: xxx"
+    const lineRe = /^\s*(?:id\s*)?\[?(\d{1,3})[\].):：、-]\s*(.+?)\s*$/i;
+    for (const line of text.split(/\r?\n/)) {
+      const m = line.match(lineRe);
+      if (m) assign(Number(m[1]), m[2].replace(/^["“]|["”]$/g, ''));
+    }
+  }
+
+  const filled = result.filter((v) => v !== null).length;
+  if (filled === 0 || filled < Math.ceil(expectedCount / 2)) return null;
+  return result;
+}

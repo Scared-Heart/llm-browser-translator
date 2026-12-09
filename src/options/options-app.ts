@@ -8,9 +8,11 @@ import {
   createDefaultSettings,
   exportSettingsJson,
   parseImportedSettingsJson,
+  DEFAULT_YOUTUBE_TRANSLATION_COLOR,
   sanitizeDomainList,
 } from '../shared/storage';
 import type { LuminaTransport } from '../shared/transport';
+import { resolveSubtitleColor } from '../shared/youtube-subtitles';
 import type {
   DisplayMode,
   ExtensionSettings,
@@ -22,6 +24,8 @@ import type {
   TranslationScope,
   TranslationStyle,
   TranslationTheme,
+  YoutubeSubtitleDisplayMode,
+  YoutubeSubtitleStyle,
 } from '../shared/types';
 
 export interface OptionsAppHandle {
@@ -29,7 +33,7 @@ export interface OptionsAppHandle {
   destroy: () => void;
 }
 
-type TabKey = 'model' | 'preferences' | 'rules';
+type TabKey = 'model' | 'preferences' | 'youtube' | 'rules';
 
 const PRISM_ICON = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 22 19 2 19 12 2"/><line x1="12" y1="2" x2="12" y2="19" opacity="0.55"/></svg>`;
 
@@ -57,6 +61,7 @@ export function mountOptionsApp(
         <nav class="lo-nav" aria-label="设置分区">
           <button type="button" class="lo-nav-item active" data-tab="model">模型与 API 配置</button>
           <button type="button" class="lo-nav-item" data-tab="preferences">翻译偏好与术语表</button>
+          <button type="button" class="lo-nav-item" data-tab="youtube">YouTube 双语字幕</button>
           <button type="button" class="lo-nav-item" data-tab="rules">性能、规则与数据</button>
         </nav>
 
@@ -267,6 +272,94 @@ export function mountOptionsApp(
           </div>
         </section>
 
+        <!-- Section: YouTube 双语字幕 -->
+        <section class="lo-section" data-section="youtube">
+          <div class="lo-card">
+            <div class="lo-card-head">
+              <h2 class="lo-card-title">YouTube 双语字幕</h2>
+              <p class="lo-card-desc">截获视频完整字幕时间轴，按播放进度提前分批翻译并缓存；拖动进度条或回看零等待。无法获取字幕轨（如直播）时自动改为实时观察原生字幕翻译。</p>
+            </div>
+
+            <label class="lo-switch-row">
+              <div class="lo-switch-meta">
+                <span class="lo-label">启用 YouTube 字幕翻译</span>
+                <span class="lo-sub-label">在播放器控制栏 CC 按钮旁注入「双语字幕」开关</span>
+              </div>
+              <input type="checkbox" data-el="yt-enabled" />
+            </label>
+
+            <label class="lo-switch-row">
+              <div class="lo-switch-meta">
+                <span class="lo-label">打开视频时自动开启双语字幕</span>
+                <span class="lo-sub-label">关闭后需在播放器控制栏手动点击按钮开启</span>
+              </div>
+              <input type="checkbox" data-el="yt-auto" />
+            </label>
+
+            <div class="lo-grid-2">
+              <label class="lo-field">
+                <span class="lo-label">字幕显示模式</span>
+                <select class="lo-select" data-el="yt-display-mode">
+                  <option value="bilingual">双语（原文 + 译文）</option>
+                  <option value="translation">仅译文</option>
+                </select>
+              </label>
+
+              <label class="lo-field">
+                <span class="lo-label">字幕底色</span>
+                <select class="lo-select" data-el="yt-subtitle-style">
+                  <option value="box">半透明深色底框</option>
+                  <option value="outline">无底框 · 文字描边</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="lo-card">
+            <div class="lo-card-head">
+              <h2 class="lo-card-title">字幕外观</h2>
+              <p class="lo-card-desc">字号会随播放器窗口与全屏尺寸自适应，这里调整的是在此基础上的缩放比例。也可以直接在视频上拖拽字幕调整位置。</p>
+            </div>
+
+            <div class="lo-grid-2">
+              <div class="lo-field">
+                <div class="lo-field-row">
+                  <span class="lo-label">字号缩放</span>
+                  <span class="lo-sub-label" data-el="yt-font-val">100%</span>
+                </div>
+                <input type="range" class="lo-range" data-el="yt-font-range" min="60" max="200" step="5" />
+              </div>
+
+              <div class="lo-field">
+                <div class="lo-field-row">
+                  <span class="lo-label">距底部位置</span>
+                  <span class="lo-sub-label" data-el="yt-offset-val">12%</span>
+                </div>
+                <input type="range" class="lo-range" data-el="yt-offset-range" min="2" max="80" step="1" />
+              </div>
+            </div>
+
+            <div class="lo-field">
+              <span class="lo-label">译文颜色</span>
+              <div class="lo-yt-color-row">
+                <input type="color" class="lo-yt-color" data-el="yt-color" />
+                <label class="lo-yt-inline">
+                  <input type="checkbox" data-el="yt-color-theme" />
+                  <span>复用当前译文主题配色</span>
+                </label>
+                <button type="button" class="lo-btn-secondary" data-el="yt-color-reset">恢复默认</button>
+              </div>
+            </div>
+
+            <div class="lo-yt-preview" data-el="yt-preview" data-style="box">
+              <div class="lo-yt-preview-box">
+                <div class="lo-yt-preview-orig">So today we're going to talk about how transformers actually work.</div>
+                <div class="lo-yt-preview-tr" data-el="yt-preview-tr">今天我们来聊聊 Transformer 到底是怎么工作的。</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <!-- Section 3: Performance & Rules -->
         <section class="lo-section" data-section="rules">
           <div class="lo-card">
@@ -406,6 +499,20 @@ export function mountOptionsApp(
   const customPromptInput = q<HTMLTextAreaElement>('[data-el="custom-prompt"]');
   const glossaryInput = q<HTMLTextAreaElement>('[data-el="glossary-input"]');
   const glossaryCount = q<HTMLSpanElement>('[data-el="glossary-count"]');
+
+  const ytEnabledCheckbox = q<HTMLInputElement>('[data-el="yt-enabled"]');
+  const ytAutoCheckbox = q<HTMLInputElement>('[data-el="yt-auto"]');
+  const ytDisplayModeSelect = q<HTMLSelectElement>('[data-el="yt-display-mode"]');
+  const ytSubtitleStyleSelect = q<HTMLSelectElement>('[data-el="yt-subtitle-style"]');
+  const ytFontRange = q<HTMLInputElement>('[data-el="yt-font-range"]');
+  const ytFontVal = q<HTMLSpanElement>('[data-el="yt-font-val"]');
+  const ytOffsetRange = q<HTMLInputElement>('[data-el="yt-offset-range"]');
+  const ytOffsetVal = q<HTMLSpanElement>('[data-el="yt-offset-val"]');
+  const ytColorInput = q<HTMLInputElement>('[data-el="yt-color"]');
+  const ytColorThemeCheckbox = q<HTMLInputElement>('[data-el="yt-color-theme"]');
+  const ytColorResetBtn = q<HTMLButtonElement>('[data-el="yt-color-reset"]');
+  const ytPreview = q<HTMLDivElement>('[data-el="yt-preview"]');
+  const ytPreviewTr = q<HTMLDivElement>('[data-el="yt-preview-tr"]');
 
   const concurrencyRange = q<HTMLInputElement>('[data-el="concurrency-range"]');
   const concurrencyVal = q<HTMLSpanElement>('[data-el="concurrency-val"]');
@@ -605,6 +712,32 @@ export function mountOptionsApp(
     batchVal.textContent = String(draft.batchSize);
     alwaysDomainsInput.value = draft.alwaysTranslateDomains.join('\n');
     blocklistInput.value = draft.domainBlocklist.join('\n');
+    renderYoutubeForm();
+  }
+
+  function renderYoutubeForm(): void {
+    ytEnabledCheckbox.checked = draft.youtubeEnabled;
+    ytAutoCheckbox.checked = draft.youtubeAutoEnable;
+    ytDisplayModeSelect.value = draft.youtubeDisplayMode;
+    ytSubtitleStyleSelect.value = draft.youtubeSubtitleStyle;
+    ytFontRange.value = String(draft.youtubeFontScale);
+    ytFontVal.textContent = `${draft.youtubeFontScale}%`;
+    ytOffsetRange.value = String(Math.round(draft.youtubeBottomOffset));
+    ytOffsetVal.textContent = `${Math.round(draft.youtubeBottomOffset)}%`;
+
+    const useTheme = draft.youtubeTranslationColor === '';
+    ytColorThemeCheckbox.checked = useTheme;
+    ytColorInput.disabled = useTheme;
+    ytColorInput.value = draft.youtubeTranslationColor || DEFAULT_YOUTUBE_TRANSLATION_COLOR;
+
+    // 预览：主题配色时用与字幕叠加层一致的取色逻辑
+    ytPreview.dataset.style = draft.youtubeSubtitleStyle;
+    ytPreview.dataset.mode = draft.youtubeDisplayMode;
+    ytPreviewTr.style.color = resolveSubtitleColor(
+      draft.youtubeTranslationColor,
+      draft.translationTheme,
+    );
+    ytPreview.style.setProperty('--lo-yt-scale', String(draft.youtubeFontScale / 100));
   }
 
   async function refreshCacheStats(): Promise<void> {
@@ -718,6 +851,61 @@ export function mountOptionsApp(
 
   translateTitleCheckbox.addEventListener('change', () => {
     draft.translatePageTitle = translateTitleCheckbox.checked;
+    markDirty();
+  });
+
+  // YouTube 字幕设置
+  ytEnabledCheckbox.addEventListener('change', () => {
+    draft.youtubeEnabled = ytEnabledCheckbox.checked;
+    markDirty();
+  });
+
+  ytAutoCheckbox.addEventListener('change', () => {
+    draft.youtubeAutoEnable = ytAutoCheckbox.checked;
+    markDirty();
+  });
+
+  ytDisplayModeSelect.addEventListener('change', () => {
+    draft.youtubeDisplayMode = ytDisplayModeSelect.value as YoutubeSubtitleDisplayMode;
+    renderYoutubeForm();
+    markDirty();
+  });
+
+  ytSubtitleStyleSelect.addEventListener('change', () => {
+    draft.youtubeSubtitleStyle = ytSubtitleStyleSelect.value as YoutubeSubtitleStyle;
+    renderYoutubeForm();
+    markDirty();
+  });
+
+  ytFontRange.addEventListener('input', () => {
+    draft.youtubeFontScale = Number.parseInt(ytFontRange.value, 10);
+    renderYoutubeForm();
+    markDirty();
+  });
+
+  ytOffsetRange.addEventListener('input', () => {
+    draft.youtubeBottomOffset = Number.parseInt(ytOffsetRange.value, 10);
+    renderYoutubeForm();
+    markDirty();
+  });
+
+  ytColorInput.addEventListener('input', () => {
+    draft.youtubeTranslationColor = ytColorInput.value;
+    renderYoutubeForm();
+    markDirty();
+  });
+
+  ytColorThemeCheckbox.addEventListener('change', () => {
+    draft.youtubeTranslationColor = ytColorThemeCheckbox.checked
+      ? ''
+      : ytColorInput.value || DEFAULT_YOUTUBE_TRANSLATION_COLOR;
+    renderYoutubeForm();
+    markDirty();
+  });
+
+  ytColorResetBtn.addEventListener('click', () => {
+    draft.youtubeTranslationColor = DEFAULT_YOUTUBE_TRANSLATION_COLOR;
+    renderYoutubeForm();
     markDirty();
   });
 

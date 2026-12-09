@@ -291,6 +291,11 @@ async function buildExtension() {
       outfile: path.join(DIST, 'content.js'),
     }),
     esbuild.build({
+      ...sharedBuildOptions,
+      entryPoints: [path.join(ROOT, 'src/content/youtube/main-world.ts')],
+      outfile: path.join(DIST, 'youtube-main.js'),
+    }),
+    esbuild.build({
       bundle: true,
       minify: true,
       logLevel: 'info',
@@ -331,6 +336,23 @@ async function buildExtension() {
     throw new Error(
       'Build validation failed: content.css missing from dist/manifest.json content_scripts[0].css',
     );
+  }
+
+  // 校验 YouTube MAIN world 脚本已打包并以 MAIN world 注册
+  const ytMainText = await readFile(path.join(DIST, 'youtube-main.js'), 'utf8');
+  if (!ytMainText.includes('/api/timedtext')) {
+    throw new Error('Build validation failed: dist/youtube-main.js missing timedtext interceptor');
+  }
+  const ytEntry = (distManifest?.content_scripts ?? []).find((cs) =>
+    (cs.js ?? []).includes('youtube-main.js'),
+  );
+  if (!ytEntry || ytEntry.world !== 'MAIN' || ytEntry.run_at !== 'document_start') {
+    throw new Error(
+      'Build validation failed: youtube-main.js must be registered as MAIN world document_start content script',
+    );
+  }
+  if (ytEntry.matches.some((m) => !m.includes('youtube.com'))) {
+    throw new Error('Build validation failed: youtube-main.js must only match youtube.com');
   }
 
   await verifyNoInlineScripts(path.join(DIST, 'popup.html'));
