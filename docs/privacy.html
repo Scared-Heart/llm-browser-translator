@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Lumina Translate 隐私政策 · Privacy Policy</title>
+<meta name="description" content="Lumina Translate privacy policy: BYOK, local-only storage, no developer servers, no analytics." />
+<style>
+  :root { --ink:#1d2035; --muted:#5d6278; --line:#e5e7f0; --brand:#5b4bff; --cyan:#0ea5c6; --bg:#f6f7fb; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.75 -apple-system,"PingFang SC","Segoe UI","Helvetica Neue",Arial,sans-serif; }
+  header { background:linear-gradient(135deg,#14143d,#2f2a8f 60%,#3b3fb8); color:#fff; padding:56px 20px 44px; }
+  .wrap { max-width:820px; margin:0 auto; }
+  header h1 { margin:0 0 6px; font-size:32px; letter-spacing:.01em; }
+  header p { margin:0; color:rgba(255,255,255,.78); font-size:15px; }
+  .lang { margin-top:20px; display:flex; gap:10px; }
+  .lang a { color:#fff; text-decoration:none; padding:6px 14px; border:1px solid rgba(255,255,255,.35); border-radius:999px; font-size:14px; }
+  .lang a:hover { background:rgba(255,255,255,.12); }
+  main { padding:28px 20px 64px; }
+  section.policy { background:#fff; border:1px solid var(--line); border-radius:16px; padding:32px 36px; margin-bottom:28px; box-shadow:0 6px 24px rgba(30,32,80,.05); }
+  h2 { font-size:24px; margin:0 0 8px; }
+  h3 { font-size:17px; margin:28px 0 8px; color:var(--brand); }
+  .lead { color:var(--muted); margin:0 0 4px; }
+  .callout { margin:16px 0 4px; padding:12px 16px; border-left:3px solid var(--cyan); background:#effafd; border-radius:0 10px 10px 0; }
+  table { width:100%; border-collapse:collapse; font-size:14.5px; margin:8px 0; }
+  th, td { text-align:left; vertical-align:top; padding:9px 10px; border-bottom:1px solid var(--line); }
+  th { background:#f3f4fa; font-weight:600; }
+  ul { padding-left:22px; margin:6px 0; }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.88em; background:#f1f2f8; padding:1px 6px; border-radius:6px; }
+  a { color:var(--brand); }
+  footer { text-align:center; color:var(--muted); font-size:13px; padding:0 20px 40px; }
+  @media (max-width:640px) { section.policy { padding:22px 18px; } header h1 { font-size:26px; } }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Lumina Translate 隐私政策</h1>
+  <p>Privacy Policy · 生效日期 Effective date: 2026-12-10 · 适用版本 1.0.0+</p>
+  <nav class="lang"><a href="#zh">中文</a><a href="#en">English</a></nav>
+</div></header>
+
+<main class="wrap">
+<section class="policy" id="zh" lang="zh-CN">
+  <h2>中文版</h2>
+  <p class="lead">Lumina Translate（下称「本扩展」）是一款「自带密钥（BYOK）」的大模型网页翻译扩展。</p>
+  <p class="callout">本扩展<strong>没有任何开发者自营的服务器</strong>，开发者不会收集、存储、出售或分享你的任何数据，也不包含任何统计分析或埋点。</p>
+
+  <h3>1. 本扩展在本地保存的数据</h3>
+  <p>以下数据<strong>仅保存在你自己浏览器的 <code>chrome.storage.local</code> 中</strong>，不会上传给开发者，也不会通过 Chrome 同步到其他设备：</p>
+  <table>
+    <tr><th>数据</th><th>用途</th></tr>
+    <tr><td>各模型服务商的 API Key、接口地址（Base URL）、模型名称</td><td>你发起翻译时，由浏览器直连你配置的服务商</td></tr>
+    <tr><td>翻译偏好（目标语言、译文样式、显示模式、提示词、术语表、快捷键等）</td><td>保存你的设置</td></tr>
+    <tr><td>站点规则（始终翻译 / 从不翻译的网站域名）、悬浮球位置</td><td>按你的规则自动翻译或隐藏</td></tr>
+    <tr><td>网页翻译 LRU 缓存、YouTube 字幕译文缓存</td><td>避免重复请求、节省你的 API 费用</td></tr>
+  </table>
+  <p>你可以随时在设置页「性能、规则与数据」中清空翻译缓存，或在 <code>chrome://extensions</code> 中移除本扩展以删除全部本地数据。</p>
+
+  <h3>2. 何时会把内容发送到第三方</h3>
+  <p>只有在以下情况下，本扩展才会把<strong>需要翻译的文本</strong>发送出去：</p>
+  <ul>
+    <li>你主动触发翻译：通过悬浮球、弹窗、右键菜单或快捷键进行整页翻译、划词翻译、悬停单段翻译、输入框翻译；</li>
+    <li>你在设置中开启了「始终翻译此网站」，且当前网站命中你设定的规则；</li>
+    <li>你在 YouTube 开启了双语字幕（含「打开视频时自动开启」设置）。</li>
+  </ul>
+  <p>发送的内容包括：待翻译的网页正文段落 / 选中文本 / 输入框文本 / 视频字幕，以及用于提升准确度的<strong>当前页面标题与域名</strong>、你设置的提示词和术语表。</p>
+  <p>这些请求<strong>从你的浏览器直接发送到你自己配置的 LLM 服务商接口</strong>（例如 OpenAI、DeepSeek、Anthropic、Google Gemini、SiliconFlow、OpenRouter、智谱 GLM、本地 Ollama 或你自定义的兼容接口），并附带你填写的 API Key。开发者不运营任何中转或代理服务器，看不到这些内容。第三方服务商如何处理数据受其各自隐私政策约束；若使用本地 Ollama，数据不会离开你的电脑。</p>
+  <p>在 YouTube 上，为了获得带时间轴的字幕，本扩展会读取播放器已加载的字幕数据，必要时向 YouTube 自身的字幕接口（<code>youtube.com/api/timedtext</code>）请求同一视频的字幕轨，该请求只发往 YouTube。</p>
+
+  <h3>3. 本扩展不会做的事</h3>
+  <ul>
+    <li>不收集、不记录你的浏览历史；</li>
+    <li>不包含任何统计分析、埋点、广告或第三方追踪代码；</li>
+    <li>不出售、不出租、不转让任何用户数据，也不将数据用于广告、信用评估或与翻译无关的任何用途；</li>
+    <li>不加载或执行任何远程代码。</li>
+  </ul>
+
+  <h3>4. 权限说明</h3>
+  <ul>
+    <li><code>storage</code>：在本地保存设置、API Key 与翻译缓存；</li>
+    <li><code>activeTab</code>、<code>scripting</code>：在你操作的当前标签页中注入翻译脚本（例如安装扩展前已打开的页面）；</li>
+    <li><code>contextMenus</code>：提供右键菜单「翻译选中文本」「沉浸式双语翻译」；</li>
+    <li>网站访问权限（<code>https://*/*</code> 等）：在你访问的网页中显示双语译文、悬浮球与划词卡片，并允许浏览器直连你自定义的任意 LLM 接口地址。</li>
+  </ul>
+
+  <h3>5. 儿童隐私</h3>
+  <p>本扩展不面向 13 岁以下儿童，也不会有意收集任何个人信息。</p>
+
+  <h3>6. 政策变更与联系方式</h3>
+  <p>如本政策更新，我们会修改本页面并更新生效日期。如有疑问，请在 GitHub 提交 Issue：<a href="https://github.com/Scared-Heart/llm-browser-translator/issues">github.com/Scared-Heart/llm-browser-translator/issues</a></p>
+</section>
+
+<section class="policy" id="en" lang="en">
+  <h2>English Version</h2>
+  <p class="lead">Lumina Translate ("the extension") is a bring-your-own-key (BYOK) AI web translator.</p>
+  <p class="callout"><strong>The developer does not operate any server</strong> and does not collect, store, sell, or share any of your data. The extension contains no analytics or telemetry.</p>
+
+  <h3>1. Data stored locally</h3>
+  <p>The following data is stored <strong>only in your browser's <code>chrome.storage.local</code></strong>. It is never sent to the developer and is not synced across devices by Chrome:</p>
+  <table>
+    <tr><th>Data</th><th>Purpose</th></tr>
+    <tr><td>API keys, base URLs and model names for each provider</td><td>Lets your browser call the provider you configured when you translate</td></tr>
+    <tr><td>Translation preferences (target language, theme, display mode, prompt, glossary, shortcuts, etc.)</td><td>Saves your settings</td></tr>
+    <tr><td>Site rules (always / never translate domains), floating button position</td><td>Applies your own rules</td></tr>
+    <tr><td>LRU translation cache and YouTube subtitle translation cache</td><td>Avoids repeated requests and saves your API cost</td></tr>
+  </table>
+  <p>You can clear the translation cache in Settings → "Performance, Rules &amp; Data", or remove the extension in <code>chrome://extensions</code> to delete all local data.</p>
+
+  <h3>2. When content is sent to third parties</h3>
+  <p>The extension sends <strong>text to be translated</strong> only when:</p>
+  <ul>
+    <li>you trigger a translation yourself (floating button, popup, context menu, keyboard shortcut, selection, hover, or input-box translation);</li>
+    <li>you enabled "Always translate this site" and the current site matches your rule;</li>
+    <li>you turned on bilingual subtitles on YouTube (including the "auto-enable on video open" setting).</li>
+  </ul>
+  <p>What is sent: the page paragraphs / selected text / input-box text / video captions to translate, plus the <strong>current page title and domain</strong> (to improve accuracy), and your custom prompt and glossary.</p>
+  <p>These requests go <strong>directly from your browser to the LLM provider endpoint you configured</strong> (e.g. OpenAI, DeepSeek, Anthropic, Google Gemini, SiliconFlow, OpenRouter, Zhipu GLM, local Ollama, or your own OpenAI-compatible endpoint), authenticated with the API key you entered. The developer runs no relay or proxy and never sees this content. Each provider's data handling is governed by its own privacy policy. With local Ollama, data never leaves your computer.</p>
+  <p>On YouTube, to obtain time-coded captions, the extension reads caption data already loaded by the player and, when needed, requests the same video's caption track from YouTube's own caption endpoint (<code>youtube.com/api/timedtext</code>). That request goes only to YouTube.</p>
+
+  <h3>3. What the extension never does</h3>
+  <ul>
+    <li>It does not collect or log your browsing history.</li>
+    <li>It contains no analytics, telemetry, ads, or third-party trackers.</li>
+    <li>It does not sell, rent, or transfer user data, and never uses it for advertising, creditworthiness, or anything unrelated to translation.</li>
+    <li>It does not load or execute remote code.</li>
+  </ul>
+
+  <h3>4. Permissions</h3>
+  <ul>
+    <li><code>storage</code>: save settings, API keys and translation cache locally.</li>
+    <li><code>activeTab</code>, <code>scripting</code>: inject the translation script into the tab you are using (e.g. tabs opened before installation).</li>
+    <li><code>contextMenus</code>: provide "Translate selection" and "Bilingual page translation" context-menu items.</li>
+    <li>Site access (<code>https://*/*</code>, etc.): render bilingual translations, the floating button and the selection card on pages you visit, and allow direct calls to any custom LLM endpoint you configure.</li>
+  </ul>
+
+  <h3>5. Children's privacy</h3>
+  <p>The extension is not directed at children under 13 and does not knowingly collect personal information.</p>
+
+  <h3>6. Changes and contact</h3>
+  <p>If this policy changes, this page and its effective date will be updated. Questions: open a GitHub issue at <a href="https://github.com/Scared-Heart/llm-browser-translator/issues">github.com/Scared-Heart/llm-browser-translator/issues</a></p>
+</section>
+</main>
+<footer>© 2026 Lumina Translate · 本页面无任何脚本与追踪 / This page contains no scripts or trackers.</footer>
+</body>
+</html>

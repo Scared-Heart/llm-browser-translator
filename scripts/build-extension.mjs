@@ -209,6 +209,9 @@ function sampleIconPixel(u, v) {
 function generateIconPNG(size) {
   const rgba = Buffer.alloc(size * size * 4);
   const ss = size <= 32 ? 4 : 3; // Supersampling for crisp anti-aliased edges
+  // CWS 规范：128 图标主体 96×96，四周各留 16px 透明边；小尺寸工具栏图标铺满
+  const inset = size === 128 ? 16 : 0;
+  const artSize = size - inset * 2;
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -219,8 +222,8 @@ function generateIconPNG(size) {
 
       for (let sy = 0; sy < ss; sy++) {
         for (let sx = 0; sx < ss; sx++) {
-          const u = (x + (sx + 0.5) / ss) / size;
-          const v = (y + (sy + 0.5) / ss) / size;
+          const u = (x - inset + (sx + 0.5) / ss) / artSize;
+          const v = (y - inset + (sy + 0.5) / ss) / artSize;
           const [sr, sg, sb, sa] = sampleIconPixel(u, v);
           r += sr * sa;
           g += sg * sa;

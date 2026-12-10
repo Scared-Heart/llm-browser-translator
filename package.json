@@ -10,7 +10,9 @@
     "build:preview": "vite build --outDir dist-preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "node tests/e2e/browser-regression.mjs"
+    "test:e2e": "node tests/e2e/browser-regression.mjs",
+    "package:cws": "npm run build && node scripts/package-cws.mjs",
+    "store:assets": "npm run build && node scripts/store-assets/capture-store-assets.mjs"
   },
   "devDependencies": {
     "@types/chrome": "^0.0.287",

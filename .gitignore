@@ -6,3 +6,10 @@ dist-preview
 outputs/
 tmp/
 work/
+release/*
+!release/CWS-SUBMISSION-GUIDE.md
+.env
+.env.*
+*.zip
+*.crx
+*.pem
